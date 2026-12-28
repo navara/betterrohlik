@@ -30,3 +30,7 @@ The only permission is `storage`, for the settings, which Chrome syncs with your
 
 Plain JavaScript without a build step or dependencies. `src/page.js` holds everything that depends on the site's markup, `config/cz.js` everything that depends on
 the country. Run the tests with `node --test`. They cover the logic and the manifest, not the live site.
+
+## License
+
+Copyright (C) 2026 Thomas Navara. Licensed under the [GNU General Public License, version 3](LICENSE).
