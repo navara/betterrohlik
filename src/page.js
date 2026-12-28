@@ -4,11 +4,12 @@ globalThis.BR ??= {};
 (() => {
   const TABS = '[data-test="sorting-tabs"]';
   const OPTION = '[data-test^="sortingDropdown-item-"]';
+  // Two-column cards with a picture beside one product or several products of one brand. They are never a product's normal place.
+  const WIDE_AD = '[data-test="interactive-product-card"], [data-test="single-product-card"]';
   const CARD = ['AVAILABLE', 'UNAVAILABLE', 'PREORDER'].map(state => `[data-test^="productCard-${state}-"]`).join(', ');
 
   function readItem(el) {
-    // A two-column card with a picture and several products of one brand to choose from. It stands for no single product.
-    if (el.querySelector('[data-test="interactive-product-card"]')) return { el, wideAd: true };
+    if (el.querySelector(WIDE_AD)) return { el, wideAd: true };
     const card = el.matches(CARD) ? el : el.querySelector(CARD);
     const [, state, id] = card?.dataset.test.match(/^productCard-(\w+)-(.+)$/) ?? [];
     const badge = [...el.querySelectorAll('[data-test="body-text-root"]')].find(text => text.textContent.trim() === BR.config.sponsoredText);
