@@ -23,10 +23,11 @@ test('parsePage recognises the favourites', () => {
   assert.deepEqual(parse('/me-oblibene/sort/price-asc'), { key: 'favorites', sort: 'price-asc' });
 });
 
-test('parsePage ignores other pages', () => {
-  for (const path of ['/', '/1468428-coca-cola-cherry?categorySlug=300122168-kolove-napoje', '/chleba-x', '/cukr']) {
-    assert.deepEqual(parse(path), { key: null, sort: null }, path);
-  }
+test('parsePage recognises other pages, and products as opened over a page', () => {
+  assert.deepEqual(parse('/'), { key: 'page:', sort: null });
+  assert.deepEqual(parse('/cenove-trhaky'), { key: 'page:cenove-trhaky', sort: null });
+  assert.deepEqual(parse('/cenove-trhaky/sort/price-asc'), { key: 'page:cenove-trhaky', sort: 'price-asc' });
+  assert.deepEqual(parse('/1468428-coca-cola-cherry?categorySlug=300122168-kolove-napoje'), { key: null, sort: null });
 });
 
 test('pagesLoaded counts by the page size of the site and ignores the extra ad', () => {

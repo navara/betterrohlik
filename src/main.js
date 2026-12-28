@@ -8,6 +8,8 @@ globalThis.BR ??= {};
 
   const state = { key: null, sort: null, alpha: false, pending: null };
   let settings;
+  // The last sort of every page in the history, for coming back with the Back button.
+  const remembered = new Map();
   let list = null;
   let away = false;
   let sortClicked = false;
@@ -27,13 +29,18 @@ globalThis.BR ??= {};
 
   // Reports parts of the page that should be there and are not, so that a redesign of the site does not go unnoticed.
   function check(key, lists) {
+    // Other pages than categories, searches and favourites need not have a list at all.
+    if (key.startsWith('page:')) {
+      BR.status('missing', null);
+      return;
+    }
     if (Date.now() < checkFrom) return;
     const items = lists.flatMap(list => list.items);
     const missing = [];
     const control = BR.page.tabs() ?? BR.page.menuButton();
     if (!lists.length) {
       // A search without results has neither a list nor a sort control.
-      if (control || key.startsWith('c')) missing.push(config.text.list);
+      if (control || /^c\d/.test(key)) missing.push(config.text.list);
     } else if (!items.some(item => item.id)) missing.push(config.text.cards);
     else if (!items.some(item => item.name)) missing.push(config.text.names);
     if (lists.length && !control) missing.push(config.text.sorting);
@@ -54,6 +61,7 @@ globalThis.BR ??= {};
       active = false;
       observer.disconnect();
       BR.loadPages.stop();
+      BR.carousels.sync(false);
       BR.status('orphan', config.text.orphan);
       return;
     }
@@ -64,6 +72,7 @@ globalThis.BR ??= {};
       observer.disconnect();
       BR.loadPages.stop();
       BR.sort.remove(lists);
+      BR.carousels.sync(false);
       BR.sponsored.sync({ lists, hideSponsored: false });
       BR.soldOut.sync({ lists, hideSoldOut: false });
       BR.status('conflict', config.text.conflict);
@@ -76,7 +85,8 @@ globalThis.BR ??= {};
       // address without a click on a sort control means a link or a step in the history.
       const sortMoved = page.sort !== state.sort && !sortClicked;
       if (page.key !== state.key || (away && !viaHistory) || sortMoved) {
-        setSort(page, BR.arrive(settings.defaultSort, page, viaHistory));
+        const before = viaHistory && page.key !== state.key ? remembered.get(navigation.currentEntry.key) : null;
+        setSort(page, before ? { alpha: before.alpha, pending: null } : BR.arrive(settings.defaultSort, page, viaHistory));
         checkFrom = Date.now() + CHECK_AFTER_MS;
         setTimeout(schedule, CHECK_AFTER_MS + 100);
       } else if (page.sort !== state.sort) {
@@ -85,6 +95,10 @@ globalThis.BR ??= {};
       }
       away = false;
       list = location.pathname + location.search;
+      remembered.set(navigation.currentEntry.key, { alpha: state.alpha });
+    } else if (!state.key) {
+      // A product opened directly, not from a page. It has carousels too.
+      state.alpha = settings.defaultSort === 'alpha';
     } else if (!lists.length) {
       // A product opens over the list and changes the address, but the list stays, so that is not leaving.
       away = true;
@@ -92,6 +106,7 @@ globalThis.BR ??= {};
     viaHistory = false;
 
     BR.sort.sync({ lists, alpha: state.alpha });
+    BR.carousels.sync(state.alpha);
     if (page.key && BR.defaultSort.sync({ page, pending: state.pending, schedule })) state.pending = null;
     BR.sponsored.sync({ lists, hideSponsored: settings.hideSponsored });
     BR.soldOut.sync({ lists, hideSoldOut: settings.hideSoldOut });
@@ -114,6 +129,7 @@ globalThis.BR ??= {};
     if (area !== 'sync' || !settings) return;
     for (const [name, { newValue }] of Object.entries(changes)) settings[name] = newValue ?? BR.defaults[name];
     const page = BR.parsePage(location.href, config);
+    if (changes.defaultSort) remembered.clear();
     if (active && changes.defaultSort && page.key) setSort(page, BR.changeDefault(settings.defaultSort, page));
     schedule();
   });

@@ -2,7 +2,8 @@
 globalThis.BR ??= {};
 
 (() => {
-  // The key identifies a category, a search or the page of favourites regardless of its filters and sort.
+  // The key identifies a category, a search, the favourites or another page regardless of its filters and sort. Products have none, because they open
+  // over the page they were chosen from.
   BR.parsePage = (href, config) => {
     const url = new URL(href);
     const segments = url.pathname.split('/').filter(Boolean);
@@ -11,11 +12,12 @@ globalThis.BR ??= {};
     if (`/${segments[0]}` === config.searchPath) return { key: `q:${(url.searchParams.get('q') ?? '').trim().toLowerCase()}`, sort };
     if (`/${segments[0]}` === config.favoritesPath) return { key: 'favorites', sort };
     const id = segments.map(segment => segment.match(/^c(\d+)(?:-|$)/)?.[1]).find(Boolean);
-    return id ? { key: `c${id}`, sort } : { key: null, sort: null };
+    if (id) return { key: `c${id}`, sort };
+    return /^\d+-/.test(segments[0]) ? { key: null, sort: null } : { key: `page:${segments[0] ?? ''}`, sort };
   };
 
   // The site loads 14 products at a time in categories, 30 in searches and favourites. An ad comes on top of that, hence the rounding down.
-  BR.pageSize = key => (key.startsWith('c') ? 14 : 30);
+  BR.pageSize = key => (/^c\d/.test(key) ? 14 : 30);
   BR.pagesLoaded = (count, key) => Math.floor(count / BR.pageSize(key));
 
   // Returns the position of each name in alphabetical order. Items without a name (banners) go last.

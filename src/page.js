@@ -36,6 +36,19 @@ globalThis.BR ??= {};
       ...[...document.querySelectorAll('[data-test="products-grid"]')].map(grid => ({ grid: true, items: readItems(grid.firstElementChild) })),
       ...[...document.querySelectorAll('[data-test="category-products"] [data-test="subcategory"]')].map(el => ({ grid: false, items: readItems(el) })),
     ],
+    slides: () => document.querySelectorAll('[data-test="carousel-item"]'),
+    // Carousels of products. Only the first slides are loaded, the others are placeholders, and the last one can be a link to the whole category.
+    carousels: () => [...document.querySelectorAll('[data-test="carousel-wrapper"]')]
+      .map(wrapper => [...wrapper.querySelectorAll('[data-test="carousel-item"]')])
+      .filter(slides => slides.some(slide => slide.querySelector(CARD)))
+      .map(slides => ({
+        track: slides[0].parentElement,
+        slides: slides.map(el => ({
+          el,
+          name: el.querySelector('[data-test="productCard-body-name"]')?.textContent.trim(),
+          placeholder: Boolean(el.querySelector('[data-test="product-card-skeleton-static"]')),
+        })),
+      })),
     // Rows of promoted products between the lists, mostly with a banner, and the discounted favourites, which only repeat items of the list below.
     strips: () => document.querySelectorAll('[data-test="recommended-products"], [data-test$="shoppable-display"], [data-test="favorites-sales-slider"]'),
     // Wide windows have a row of tabs, narrow ones a menu whose options exist only while it is open.

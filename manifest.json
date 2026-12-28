@@ -31,6 +31,7 @@
         "src/page.js",
         "src/status.js",
         "src/sort.js",
+        "src/carousels.js",
         "src/default-sort.js",
         "src/progress.js",
         "src/load-pages.js",
