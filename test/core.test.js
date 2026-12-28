@@ -29,6 +29,14 @@ test('parsePage ignores other pages', () => {
   }
 });
 
+test('pagesLoaded counts by the page size of the site and ignores the extra ad', () => {
+  assert.equal(BR.pagesLoaded(14, 'c1'), 1);
+  assert.equal(BR.pagesLoaded(29, 'c1'), 2);
+  assert.equal(BR.pagesLoaded(57, 'c1'), 4);
+  assert.equal(BR.pagesLoaded(62, 'q:caj'), 2);
+  assert.equal(BR.pagesLoaded(120, 'favorites'), 4);
+});
+
 const sorted = names => {
   const ranks = BR.alphaRanks(names, config.locale);
   return names.map((_, rank) => names[ranks.indexOf(rank)]);

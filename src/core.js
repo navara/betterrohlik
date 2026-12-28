@@ -14,6 +14,10 @@ globalThis.BR ??= {};
     return id ? { key: `c${id}`, sort } : { key: null, sort: null };
   };
 
+  // The site loads 14 products at a time in categories, 30 in searches and favourites. An ad comes on top of that, hence the rounding down.
+  BR.pageSize = key => (key.startsWith('c') ? 14 : 30);
+  BR.pagesLoaded = (count, key) => Math.floor(count / BR.pageSize(key));
+
   // Returns the position of each name in alphabetical order. Items without a name (banners) go last.
   BR.alphaRanks = (names, locale) => {
     const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });

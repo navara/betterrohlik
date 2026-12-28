@@ -32,7 +32,8 @@
         "src/status.js",
         "src/sort.js",
         "src/default-sort.js",
-        "src/load-all.js",
+        "src/progress.js",
+        "src/load-pages.js",
         "src/sponsored.js",
         "src/sold-out.js",
         "src/main.js"

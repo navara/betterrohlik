@@ -36,8 +36,8 @@ globalThis.BR ??= {};
       ...[...document.querySelectorAll('[data-test="products-grid"]')].map(grid => ({ grid: true, items: readItems(grid.firstElementChild) })),
       ...[...document.querySelectorAll('[data-test="category-products"] [data-test="subcategory"]')].map(el => ({ grid: false, items: readItems(el) })),
     ],
-    // Rows of promoted products between the lists, mostly with a banner.
-    strips: () => document.querySelectorAll('[data-test="recommended-products"], [data-test$="shoppable-display"]'),
+    // Rows of promoted products between the lists, mostly with a banner, and the discounted favourites, which only repeat items of the list below.
+    strips: () => document.querySelectorAll('[data-test="recommended-products"], [data-test$="shoppable-display"], [data-test="favorites-sales-slider"]'),
     // Wide windows have a row of tabs, narrow ones a menu whose options exist only while it is open.
     tabs: () => document.querySelector(TABS),
     tab: value => document.querySelector(`${TABS} [data-test="sorting-tab-${value}"]`),

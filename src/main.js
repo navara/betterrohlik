@@ -53,7 +53,7 @@ globalThis.BR ??= {};
     if (!chrome.runtime?.id) {
       active = false;
       observer.disconnect();
-      BR.loadAll.stop();
+      BR.loadPages.stop();
       BR.status('orphan', config.text.orphan);
       return;
     }
@@ -62,7 +62,7 @@ globalThis.BR ??= {};
     if (document.getElementById(USERSCRIPT_BUTTON)) {
       active = false;
       observer.disconnect();
-      BR.loadAll.stop();
+      BR.loadPages.stop();
       BR.sort.remove(lists);
       BR.sponsored.sync({ lists, hideSponsored: false });
       BR.soldOut.sync({ lists, hideSoldOut: false });
@@ -95,10 +95,12 @@ globalThis.BR ??= {};
     if (page.key && BR.defaultSort.sync({ page, pending: state.pending, schedule })) state.pending = null;
     BR.sponsored.sync({ lists, hideSponsored: settings.hideSponsored });
     BR.soldOut.sync({ lists, hideSoldOut: settings.hideSoldOut });
-    BR.loadAll.sync({
+    const pages = state.alpha || settings.loadPages === 'all' ? Infinity : settings.loadPages;
+    BR.loadPages.sync({
       list,
+      key: state.key,
       // The list is about to be replaced by the sorted one while the default sort is pending.
-      loadAll: (state.alpha || settings.loadAll) && !state.pending,
+      pages: state.key && !state.pending ? pages : 0,
       hiding: settings.hideSponsored || settings.hideSoldOut,
       schedule,
     });

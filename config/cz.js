@@ -15,6 +15,7 @@ BR.config = {
     { value: 'unit-price-asc', label: 'Od nejlevnějšího za jednotku' },
   ],
   text: {
+    progress: 'Načítání položek',
     loading: count => `Načítám položky… ${count}`,
     stalled: count => `Načítání se zastavilo, seznam je neúplný (${count} položek). Posuňte stránku dolů.`,
     conflict: 'BetterRohlik je vypnutý, protože běží i uživatelský skript pro abecední řazení. Vypněte ho v Tampermonkey a obnovte stránku.',
