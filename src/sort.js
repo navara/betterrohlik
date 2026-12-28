@@ -7,6 +7,7 @@ globalThis.BR ??= {};
   let applied = false;
   let idleClass = null;
   let selectedClass = null;
+  let siteLabel = null;
 
   // Uses CSS order instead of moving nodes, because React owns the DOM order.
   function order(lists, alpha) {
@@ -68,10 +69,28 @@ globalThis.BR ??= {};
     if (text.textContent !== label) text.textContent = label;
   }
 
+  // The button of the menu says "Řadit" in categories and names the current sort on the favourites. In both it says "Abecedně" while that is on.
+  // Only its text is changed, so React keeps its node.
+  function syncMenuButton(alpha) {
+    const button = BR.page.menuButton();
+    if (!button) return;
+    const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    const text = walker.nextNode();
+    if (!text) return;
+    const ours = text.data === BR.config.alphaLabel;
+    if (alpha && !ours) {
+      siteLabel = text.data;
+      text.data = BR.config.alphaLabel;
+    } else if (!alpha && ours) {
+      text.data = siteLabel;
+    }
+  }
+
   BR.sort = {
     sync({ lists, alpha }) {
       syncTab(alpha);
       syncOption(alpha);
+      syncMenuButton(alpha);
       order(lists, alpha);
     },
     // Says which sort a click chose: true for "Abecedně", false for one of the site's own, null for a click elsewhere.
@@ -84,6 +103,7 @@ globalThis.BR ??= {};
     },
     remove(lists) {
       syncTab(false);
+      syncMenuButton(false);
       order(lists, false);
       document.getElementById(TAB_ID)?.remove();
       document.getElementById(OPTION_ID)?.parentElement.remove();

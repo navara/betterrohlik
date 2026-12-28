@@ -4,6 +4,7 @@ globalThis.BR ??= {};
 BR.config = {
   locale: 'cs',
   searchPath: '/hledat',
+  favoritesPath: '/me-oblibene',
   sponsoredText: 'Sponzorováno',
   alphaLabel: 'Abecedně',
   // The site's own sorts: the value is the one in its URLs and data-test attributes.

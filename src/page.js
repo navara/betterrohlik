@@ -4,9 +4,11 @@ globalThis.BR ??= {};
 (() => {
   const TABS = '[data-test="sorting-tabs"]';
   const OPTION = '[data-test^="sortingDropdown-item-"]';
-  const CARD = '[data-test^="productCard-AVAILABLE-"], [data-test^="productCard-UNAVAILABLE-"]';
+  const CARD = ['AVAILABLE', 'UNAVAILABLE', 'PREORDER'].map(state => `[data-test^="productCard-${state}-"]`).join(', ');
 
   function readItem(el) {
+    // A two-column card with a picture and several products of one brand to choose from. It stands for no single product.
+    if (el.querySelector('[data-test="interactive-product-card"]')) return { el, wideAd: true };
     const card = el.matches(CARD) ? el : el.querySelector(CARD);
     const [, state, id] = card?.dataset.test.match(/^productCard-(\w+)-(.+)$/) ?? [];
     const badge = [...el.querySelectorAll('[data-test="body-text-root"]')].find(text => text.textContent.trim() === BR.config.sponsoredText);
@@ -34,7 +36,8 @@ globalThis.BR ??= {};
       ...[...document.querySelectorAll('[data-test="products-grid"]')].map(grid => ({ grid: true, items: readItems(grid.firstElementChild) })),
       ...[...document.querySelectorAll('[data-test="category-products"] [data-test="subcategory"]')].map(el => ({ grid: false, items: readItems(el) })),
     ],
-    strips: () => document.querySelectorAll('[data-test="recommended-products"]'),
+    // Rows of promoted products between the lists, mostly with a banner.
+    strips: () => document.querySelectorAll('[data-test="recommended-products"], [data-test$="shoppable-display"]'),
     // Wide windows have a row of tabs, narrow ones a menu whose options exist only while it is open.
     tabs: () => document.querySelector(TABS),
     tab: value => document.querySelector(`${TABS} [data-test="sorting-tab-${value}"]`),

@@ -58,6 +58,11 @@ globalThis.BR ??= {};
         choose(option);
         return false;
       }
+      // The favourites are not offered every sort, for example the most expensive first. They stay as the site sorts them.
+      if (page.key === 'favorites' && !option && BR.page.option()) {
+        click(BR.page.menuButton());
+        return true;
+      }
       if (Date.now() < attempt.next) return false;
       const tab = BR.page.tab(pending);
       const control = tab ?? BR.page.menuButton();

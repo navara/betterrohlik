@@ -18,6 +18,11 @@ test('parsePage recognises searches', () => {
   assert.deepEqual(parse('/hledat/sort/price-asc?q=caj&companyId=1'), { key: 'q:caj', sort: 'price-asc' });
 });
 
+test('parsePage recognises the favourites', () => {
+  assert.deepEqual(parse('/me-oblibene'), { key: 'favorites', sort: null });
+  assert.deepEqual(parse('/me-oblibene/sort/price-asc'), { key: 'favorites', sort: 'price-asc' });
+});
+
 test('parsePage ignores other pages', () => {
   for (const path of ['/', '/1468428-coca-cola-cherry?categorySlug=300122168-kolove-napoje', '/chleba-x', '/cukr']) {
     assert.deepEqual(parse(path), { key: null, sort: null }, path);
@@ -50,6 +55,7 @@ test('sponsoredHidden hides only the extra copy', () => {
   check([ad(1), plain(2)], true, [false, false]);
   check([ad(1), ad(3), plain(2), ad(3), ad(1)], true, [true, true, false, false, false]);
   check([plain(1), plain(2)], false, [false, false]);
+  check([plain(1), { wideAd: true }, { wideAd: true }], true, [false, true, true]);
 });
 
 test('arrive applies the default only to an unsorted page', () => {

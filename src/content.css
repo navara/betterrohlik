@@ -1,6 +1,9 @@
-[data-br-ad],
-[data-br-sold-out] {
-  display: none !important;
+/* The site has display rules with !important inside cascade layers. Among those the first layer wins, and this file is loaded before the site's styles. */
+@layer better-rohlik {
+  [data-br-ad],
+  [data-br-sold-out] {
+    display: none !important;
+  }
 }
 
 #br-status {

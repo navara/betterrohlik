@@ -2,13 +2,14 @@
 globalThis.BR ??= {};
 
 (() => {
-  // The key identifies a category or a search regardless of its filters and sort.
+  // The key identifies a category, a search or the page of favourites regardless of its filters and sort.
   BR.parsePage = (href, config) => {
     const url = new URL(href);
     const segments = url.pathname.split('/').filter(Boolean);
     const sortAt = segments.indexOf('sort');
     const sort = sortAt === -1 ? null : segments[sortAt + 1] ?? null;
     if (`/${segments[0]}` === config.searchPath) return { key: `q:${(url.searchParams.get('q') ?? '').trim().toLowerCase()}`, sort };
+    if (`/${segments[0]}` === config.favoritesPath) return { key: 'favorites', sort };
     const id = segments.map(segment => segment.match(/^c(\d+)(?:-|$)/)?.[1]).find(Boolean);
     return id ? { key: `c${id}`, sort } : { key: null, sort: null };
   };
@@ -26,7 +27,9 @@ globalThis.BR ??= {};
 
   // The site puts an ad in front as an extra copy of a product that also has its normal place further down, and marks both copies.
   // Hides the extra copy only. While pages remain, a single copy is taken for the ad, because its normal place may not be loaded yet.
-  BR.sponsoredHidden = (cards, complete) => cards.map(({ id, sponsored }, index) => {
+  // The wide ad cards are never a product's normal place, so they always go.
+  BR.sponsoredHidden = (cards, complete) => cards.map(({ id, sponsored, wideAd }, index) => {
+    if (wideAd) return true;
     if (!sponsored) return false;
     if (cards.some((card, other) => other > index && card.id === id)) return true;
     if (cards.some((card, other) => other < index && card.id === id)) return false;
