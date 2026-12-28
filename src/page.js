@@ -1,0 +1,44 @@
+// Everything that knows the markup of the site. After a redesign, this is the file to fix.
+globalThis.BR ??= {};
+
+(() => {
+  const TABS = '[data-test="sorting-tabs"]';
+  const OPTION = '[data-test^="sortingDropdown-item-"]';
+  const CARD = '[data-test^="productCard-AVAILABLE-"], [data-test^="productCard-UNAVAILABLE-"]';
+
+  function readItem(el) {
+    const card = el.matches(CARD) ? el : el.querySelector(CARD);
+    const [, state, id] = card?.dataset.test.match(/^productCard-(\w+)-(.+)$/) ?? [];
+    const badge = [...el.querySelectorAll('[data-test="body-text-root"]')].find(text => text.textContent.trim() === BR.config.sponsoredText);
+    return {
+      el,
+      id,
+      name: el.querySelector('[data-test="productCard-body-name"]')?.textContent.trim(),
+      soldOut: state === 'UNAVAILABLE',
+      sponsored: Boolean(card && badge),
+      badgeBox: badge?.parentElement,
+    };
+  }
+
+  const readItems = el => [...(el?.children ?? [])].map(readItem);
+
+  // The site keeps this empty element under the grid while more pages remain, and loads the next page when it becomes visible.
+  const sentinel = () => document.querySelector('[data-test="products-grid"] > div[aria-hidden="true"]');
+
+  BR.page = {
+    TABS,
+    OPTION,
+    sentinel,
+    // A grid is a whole category or search. A preview is one section of a parent category, about 14 items that never load further.
+    lists: () => [
+      ...[...document.querySelectorAll('[data-test="products-grid"]')].map(grid => ({ grid: true, items: readItems(grid.firstElementChild) })),
+      ...[...document.querySelectorAll('[data-test="category-products"] [data-test="subcategory"]')].map(el => ({ grid: false, items: readItems(el) })),
+    ],
+    strips: () => document.querySelectorAll('[data-test="recommended-products"]'),
+    // Wide windows have a row of tabs, narrow ones a menu whose options exist only while it is open.
+    tabs: () => document.querySelector(TABS),
+    tab: value => document.querySelector(`${TABS} [data-test="sorting-tab-${value}"]`),
+    menuButton: () => document.querySelector('[data-test="IconSort"]')?.closest('button'),
+    option: value => document.querySelector(value ? `${OPTION}[data-test-value="${value}"]` : OPTION),
+  };
+})();

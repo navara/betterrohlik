@@ -1,0 +1,72 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+require('../config/cz.js');
+require('../src/core.js');
+
+const { config } = BR;
+const parse = path => BR.parsePage(`https://www.rohlik.cz${path}`, config);
+
+test('parsePage recognises categories regardless of filters, sort and prefix', () => {
+  assert.deepEqual(parse('/c300108000-napoje'), { key: 'c300108000', sort: null });
+  assert.deepEqual(parse('/c300108000-napoje/sort/price-asc'), { key: 'c300108000', sort: 'price-asc' });
+  assert.deepEqual(parse('/c300124859-ledove-caje/bio/bio/sort/price-asc'), { key: 'c300124859', sort: 'price-asc' });
+  assert.deepEqual(parse('/lekarna/praha/c300112985-lekarna'), { key: 'c300112985', sort: null });
+});
+
+test('parsePage recognises searches', () => {
+  assert.deepEqual(parse('/hledat?q=Ml%C3%A9ko&companyId=1'), { key: 'q:mléko', sort: null });
+  assert.deepEqual(parse('/hledat/sort/price-asc?q=caj&companyId=1'), { key: 'q:caj', sort: 'price-asc' });
+});
+
+test('parsePage ignores other pages', () => {
+  for (const path of ['/', '/1468428-coca-cola-cherry?categorySlug=300122168-kolove-napoje', '/chleba-x', '/cukr']) {
+    assert.deepEqual(parse(path), { key: null, sort: null }, path);
+  }
+});
+
+const sorted = names => {
+  const ranks = BR.alphaRanks(names, config.locale);
+  return names.map((_, rank) => names[ranks.indexOf(rank)]);
+};
+
+test('alphaRanks follows the Czech alphabet and reads numbers as numbers', () => {
+  assert.deepEqual(sorted(['Chléb', 'čaj', 'Hrách', 'cukr', 'Iont', 'Dort']), ['cukr', 'čaj', 'Dort', 'Hrách', 'Chléb', 'Iont']);
+  assert.deepEqual(sorted(['Mléko 10 l', 'Mléko 2 l']), ['Mléko 2 l', 'Mléko 10 l']);
+});
+
+test('alphaRanks puts items without a name last and keeps the order of equal names', () => {
+  assert.deepEqual(BR.alphaRanks([undefined, 'b', undefined, 'a'], 'cs'), [2, 1, 3, 0]);
+  assert.deepEqual(BR.alphaRanks(['a', 'A', 'a'], 'cs'), [0, 1, 2]);
+});
+
+test('sponsoredHidden hides only the extra copy', () => {
+  const ad = id => ({ id, sponsored: true });
+  const plain = id => ({ id, sponsored: false });
+  const check = (cards, complete, expected) => assert.deepEqual(BR.sponsoredHidden(cards, complete), expected);
+  check([ad(1), plain(2), ad(1)], true, [true, false, false]);
+  check([ad(1), plain(2), ad(1)], false, [true, false, false]);
+  check([ad(1), plain(2), plain(1)], true, [true, false, false]);
+  check([ad(1), plain(2)], false, [true, false]);
+  check([ad(1), plain(2)], true, [false, false]);
+  check([ad(1), ad(3), plain(2), ad(3), ad(1)], true, [true, true, false, false, false]);
+  check([plain(1), plain(2)], false, [false, false]);
+});
+
+test('arrive applies the default only to an unsorted page', () => {
+  const page = { key: 'c1', sort: null };
+  const sortedPage = { key: 'c1', sort: 'price-desc' };
+  assert.deepEqual(BR.arrive('alpha', page, false), { alpha: true, pending: null });
+  assert.deepEqual(BR.arrive('alpha', page, true), { alpha: true, pending: null });
+  assert.deepEqual(BR.arrive('alpha', sortedPage, false), { alpha: false, pending: null });
+  assert.deepEqual(BR.arrive('recommended', page, false), { alpha: false, pending: null });
+  assert.deepEqual(BR.arrive('price-asc', page, false), { alpha: false, pending: 'price-asc' });
+  assert.deepEqual(BR.arrive('price-asc', page, true), { alpha: false, pending: null });
+  assert.deepEqual(BR.arrive('price-asc', sortedPage, false), { alpha: false, pending: null });
+});
+
+test('changeDefault applies the new default over the current sort', () => {
+  assert.deepEqual(BR.changeDefault('alpha', { sort: 'price-asc' }), { alpha: true, pending: null });
+  assert.deepEqual(BR.changeDefault('price-asc', { sort: 'price-desc' }), { alpha: false, pending: 'price-asc' });
+  assert.deepEqual(BR.changeDefault('recommended', { sort: 'price-desc' }), { alpha: false, pending: 'recommended' });
+  assert.deepEqual(BR.changeDefault('recommended', { sort: null }), { alpha: false, pending: null });
+});
