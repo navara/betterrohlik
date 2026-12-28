@@ -1,0 +1,32 @@
+# BetterRohlik
+
+<img src="icons/icon-128.png" alt="" width="96" align="right">
+
+A Chrome extension that adds what the online supermarket [rohlik.cz](https://www.rohlik.cz) lacks. The interface is in Czech. This is an unofficial project, not
+connected with Rohlík.
+
+## Features
+
+- **Abecedně**: alphabetical order as another choice in the site's own sort controls, also inside product carousels and on brand pages.
+- **Default sort**: alphabetical or any of the site's own sorts, kept across categories and searches.
+- **Pages to load**: loads several pages of a list at once instead of waiting for you to scroll. Alphabetical order always loads the whole list.
+- **Sponsored and sold-out items**: show them, move them to the end or hide them.
+
+The settings are behind the toolbar icon and apply immediately.
+
+## Installation
+
+1. Download or clone this repository.
+2. Open `chrome://extensions` and turn on Developer mode.
+3. Click "Load unpacked" and choose the folder.
+
+After an update, click the reload arrow on the extension's card and refresh the open rohlik.cz tabs. Chrome 111 or newer is required.
+
+## Privacy
+
+The only permission is `storage`, for the settings, which Chrome syncs with your profile. The extension runs only on `www.rohlik.cz` and sends no data anywhere.
+
+## Development
+
+Plain JavaScript without a build step or dependencies. `src/page.js` holds everything that depends on the site's markup, `config/cz.js` everything that depends on
+the country. Run the tests with `node --test`. They cover the logic and the manifest, not the live site.
