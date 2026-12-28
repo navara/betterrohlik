@@ -10,13 +10,15 @@ globalThis.BR ??= {};
   let siteLabel = null;
 
   // Uses CSS order instead of moving nodes, because React owns the DOM order.
-  function order(lists, alpha) {
-    if (!alpha && !applied) return;
-    applied = alpha;
+  function order(lists, { alpha, sponsoredLast, soldOutLast }) {
+    const on = alpha || sponsoredLast || soldOutLast;
+    if (!on && !applied) return;
+    applied = on;
     for (const { items } of lists) {
-      const ranks = alpha ? BR.alphaRanks(items.map(item => item.name), BR.config.locale) : [];
+      const grouped = items.map(({ name, ad, soldOut }) => ({ name, group: soldOutLast && soldOut ? 2 : sponsoredLast && ad ? 1 : 0 }));
+      const positions = on ? BR.positions(grouped, alpha, BR.config.locale) : [];
       items.forEach(({ el }, index) => {
-        const value = String(ranks[index] ?? '');
+        const value = String(positions[index] ?? '');
         if (el.style.order !== value) el.style.order = value;
       });
     }
@@ -87,11 +89,11 @@ globalThis.BR ??= {};
   }
 
   BR.sort = {
-    sync({ lists, alpha }) {
+    sync({ lists, alpha, sponsoredLast, soldOutLast }) {
       syncTab(alpha);
       syncOption(alpha);
       syncMenuButton(alpha);
-      order(lists, alpha);
+      order(lists, { alpha, sponsoredLast, soldOutLast });
     },
     // Says which sort a click chose: true for "Abecedně", false for one of the site's own, null for a click elsewhere.
     choice(target) {
@@ -104,7 +106,7 @@ globalThis.BR ??= {};
     remove(lists) {
       syncTab(false);
       syncMenuButton(false);
-      order(lists, false);
+      order(lists, {});
       document.getElementById(TAB_ID)?.remove();
       document.getElementById(OPTION_ID)?.parentElement.remove();
     },

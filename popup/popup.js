@@ -1,22 +1,17 @@
 (() => {
-  const sort = document.getElementById('defaultSort');
-  const pages = document.getElementById('loadPages');
-  const boxes = [...document.querySelectorAll('input[type="checkbox"]')];
   const error = document.getElementById('error');
-
-  sort.append(...[{ value: 'alpha', label: BR.config.alphaLabel }, ...BR.config.sorts].map(({ value, label }) => new Option(label, value)));
-  pages.append(
-    new Option('1 (další až při posouvání)', 1),
-    ...[2, 3, 4, 5, 6, 8, 10, 15, 20].map(count => new Option(count, count)),
-    new Option('Všechny', 'all'),
-  );
+  const modes = [['show', 'Zobrazit'], ['last', 'Na konec'], ['hide', 'Skrýt']];
+  const options = {
+    defaultSort: [['alpha', BR.config.alphaLabel], ...BR.config.sorts.map(({ value, label }) => [value, label])],
+    loadPages: [[1, '1 (další až při posouvání)'], ...[2, 3, 4, 5, 6, 8, 10, 15, 20].map(count => [count, count]), ['all', 'Všechny']],
+    sponsored: modes,
+    soldOut: modes,
+  };
 
   // Always shows what is really stored, also after a failed save.
   async function show() {
-    const settings = await chrome.storage.sync.get(BR.defaults);
-    sort.value = settings.defaultSort;
-    pages.value = settings.loadPages;
-    for (const box of boxes) box.checked = settings[box.id];
+    const settings = await BR.readSettings();
+    for (const name of Object.keys(options)) document.getElementById(name).value = settings[name];
   }
 
   async function save(change) {
@@ -30,9 +25,12 @@
     }
   }
 
-  sort.addEventListener('change', () => save({ defaultSort: sort.value }));
-  pages.addEventListener('change', () => save({ loadPages: pages.value === 'all' ? 'all' : Number(pages.value) }));
-  for (const box of boxes) box.addEventListener('change', () => save({ [box.id]: box.checked }));
+  for (const [name, choices] of Object.entries(options)) {
+    const select = document.getElementById(name);
+    select.append(...choices.map(([value, label]) => new Option(label, value)));
+    // Saves the value from the list above, because the select would turn numbers into text.
+    select.addEventListener('change', () => save({ [name]: choices[select.selectedIndex][0] }));
+  }
 
   show().catch(cause => {
     console.error(cause);

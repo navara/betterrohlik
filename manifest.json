@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "BetterRohlik",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Abecední řazení, výchozí řazení, načtení všech položek a skrytí sponzorovaných a vyprodaných položek na rohlik.cz.",
   "minimum_chrome_version": "111",
   "icons": {

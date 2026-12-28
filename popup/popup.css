@@ -19,12 +19,6 @@ label {
   margin-top: 10px;
 }
 
-input {
-  margin: 0 6px 0 0;
-  accent-color: #2f7d3b;
-  vertical-align: -1px;
-}
-
 select {
   display: block;
   width: 100%;

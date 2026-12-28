@@ -4,6 +4,7 @@ globalThis.BR ??= {};
 (async () => {
   const USERSCRIPT_BUTTON = 'abc-sort';
   const CHECK_AFTER_MS = 5000;
+  const OFF = { alpha: false, sponsored: 'show', soldOut: 'show' };
   const { config } = BR;
 
   const state = { key: null, sort: null, alpha: false, pending: null };
@@ -54,31 +55,33 @@ globalThis.BR ??= {};
     BR.defaultSort.begin(pending);
   }
 
+  // Gives the page back as the site made it.
+  function shutDown() {
+    active = false;
+    observer.disconnect();
+    BR.loadPages.stop();
+    const lists = BR.page.lists();
+    BR.sort.remove(lists);
+    BR.carousels.sync(OFF);
+    BR.sponsored.sync({ lists, mode: 'show' });
+    BR.soldOut.sync({ lists, mode: 'show' });
+  }
+
   function update() {
     if (!active) return;
     // The extension was reloaded or removed while the page stayed open.
     if (!chrome.runtime?.id) {
-      active = false;
-      observer.disconnect();
-      BR.loadPages.stop();
-      BR.carousels.sync(false);
+      shutDown();
       BR.status('orphan', config.text.orphan);
       return;
     }
-
-    const lists = BR.page.lists();
     if (document.getElementById(USERSCRIPT_BUTTON)) {
-      active = false;
-      observer.disconnect();
-      BR.loadPages.stop();
-      BR.sort.remove(lists);
-      BR.carousels.sync(false);
-      BR.sponsored.sync({ lists, hideSponsored: false });
-      BR.soldOut.sync({ lists, hideSoldOut: false });
+      shutDown();
       BR.status('conflict', config.text.conflict);
       return;
     }
 
+    const lists = BR.page.lists();
     const page = BR.parsePage(location.href, config);
     if (page.key) {
       // Coming back to the same category with the Back button keeps its sort, opening it again from a link does not. A sort that changed in the
@@ -105,18 +108,19 @@ globalThis.BR ??= {};
     }
     viaHistory = false;
 
-    BR.sort.sync({ lists, alpha: state.alpha });
-    BR.carousels.sync(state.alpha);
+    const { sponsored, soldOut } = settings;
+    BR.sort.sync({ lists, alpha: state.alpha, sponsoredLast: sponsored === 'last', soldOutLast: soldOut === 'last' });
+    BR.carousels.sync({ alpha: state.alpha, sponsored, soldOut });
     if (page.key && BR.defaultSort.sync({ page, pending: state.pending, schedule })) state.pending = null;
-    BR.sponsored.sync({ lists, hideSponsored: settings.hideSponsored });
-    BR.soldOut.sync({ lists, hideSoldOut: settings.hideSoldOut });
+    BR.sponsored.sync({ lists, mode: sponsored });
+    BR.soldOut.sync({ lists, mode: soldOut });
     const pages = state.alpha || settings.loadPages === 'all' ? Infinity : settings.loadPages;
     BR.loadPages.sync({
       list,
       key: state.key,
       // The list is about to be replaced by the sorted one while the default sort is pending.
       pages: state.key && !state.pending ? pages : 0,
-      hiding: settings.hideSponsored || settings.hideSoldOut,
+      hiding: sponsored === 'hide' || soldOut === 'hide',
       schedule,
     });
     if (page.key) check(page.key, lists);
@@ -125,9 +129,9 @@ globalThis.BR ??= {};
 
   const observer = new MutationObserver(schedule);
 
-  chrome.storage.onChanged.addListener((changes, area) => {
+  chrome.storage.onChanged.addListener(async (changes, area) => {
     if (area !== 'sync' || !settings) return;
-    for (const [name, { newValue }] of Object.entries(changes)) settings[name] = newValue ?? BR.defaults[name];
+    settings = await BR.readSettings();
     const page = BR.parsePage(location.href, config);
     if (changes.defaultSort) remembered.clear();
     if (active && changes.defaultSort && page.key) setSort(page, BR.changeDefault(settings.defaultSort, page));
@@ -135,7 +139,7 @@ globalThis.BR ??= {};
   });
 
   try {
-    settings = await chrome.storage.sync.get(BR.defaults);
+    settings = await BR.readSettings();
   } catch (error) {
     BR.status('storage', config.text.storageFailed);
     throw error;

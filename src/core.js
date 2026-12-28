@@ -20,21 +20,23 @@ globalThis.BR ??= {};
   BR.pageSize = key => (/^c\d/.test(key) ? 14 : 30);
   BR.pagesLoaded = (count, key) => Math.floor(count / BR.pageSize(key));
 
-  // Returns the position of each name in alphabetical order. Items without a name (banners) go last.
-  BR.alphaRanks = (names, locale) => {
+  // Returns the new position of each item. Lower groups come first. Within a group the items are in alphabetical order, those without a name
+  // (banners) last, or they keep the order of the site.
+  BR.positions = (items, alpha, locale) => {
     const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
-    const ranks = [];
-    names
-      .map((name, index) => ({ name, index }))
-      .sort((a, b) => (!a.name - !b.name) || collator.compare(a.name ?? '', b.name ?? ''))
-      .forEach(({ index }, rank) => { ranks[index] = rank; });
-    return ranks;
+    const byName = (a, b) => (!a.name - !b.name) || collator.compare(a.name ?? '', b.name ?? '');
+    const positions = [];
+    items
+      .map(({ name, group }, index) => ({ name, group, index }))
+      .sort((a, b) => (a.group - b.group) || (alpha ? byName(a, b) : 0))
+      .forEach(({ index }, position) => { positions[index] = position; });
+    return positions;
   };
 
   // The site puts an ad in front as an extra copy of a product that also has its normal place further down, and marks both copies.
-  // Hides the extra copy only. While pages remain, a single copy is taken for the ad, because its normal place may not be loaded yet.
-  // The wide ad cards are never a product's normal place, so they always go.
-  BR.sponsoredHidden = (cards, complete) => cards.map(({ id, sponsored, wideAd }, index) => {
+  // Finds the extra copies only. While pages remain, a single copy is taken for the ad, because its normal place may not be loaded yet.
+  // The wide ad cards are never a product's normal place.
+  BR.findAds = (cards, complete) => cards.map(({ id, sponsored, wideAd }, index) => {
     if (wideAd) return true;
     if (!sponsored) return false;
     if (cards.some((card, other) => other > index && card.id === id)) return true;

@@ -24,6 +24,13 @@ globalThis.BR ??= {};
 
   const readItems = el => [...(el?.children ?? [])].map(readItem);
 
+  // Marks the ads among the items. A preview never shows the whole category, so a single copy in it counts as the ad.
+  function readList(el, { grid = false, whole = false } = {}) {
+    const items = readItems(el);
+    BR.findAds(items, whole).forEach((ad, index) => { items[index].ad = ad; });
+    return { grid, items };
+  }
+
   // The site keeps this empty element under the grid while more pages remain, and loads the next page when it becomes visible.
   const sentinel = () => document.querySelector('[data-test="products-grid"] > div[aria-hidden="true"]');
 
@@ -31,10 +38,13 @@ globalThis.BR ??= {};
     TABS,
     OPTION,
     sentinel,
-    // A grid is a whole category or search. A preview is one section of a parent category, about 14 items that never load further.
+    // A grid is a whole category or search, loaded page by page. A preview is one section of a parent category, about 14 items that never load
+    // further. The pages of brands have a list of their own, complete from the start.
     lists: () => [
-      ...[...document.querySelectorAll('[data-test="products-grid"]')].map(grid => ({ grid: true, items: readItems(grid.firstElementChild) })),
-      ...[...document.querySelectorAll('[data-test="category-products"] [data-test="subcategory"]')].map(el => ({ grid: false, items: readItems(el) })),
+      ...[...document.querySelectorAll('[data-test="products-grid"]')].map(grid => readList(grid.firstElementChild, { grid: true, whole: !sentinel() })),
+      ...[...document.querySelectorAll('[data-test="category-products"] [data-test="subcategory"]')].map(el => readList(el)),
+      ...[...new Set([...document.querySelectorAll('[data-test="productList_productColumn"]')].map(item => item.parentElement))]
+        .map(el => readList(el, { whole: true })),
     ],
     slides: () => document.querySelectorAll('[data-test="carousel-item"]'),
     // Carousels of products. Only the first slides are loaded, the others are placeholders, and the last one can be a link to the whole category.
@@ -43,10 +53,11 @@ globalThis.BR ??= {};
       .filter(slides => slides.some(slide => slide.querySelector(CARD)))
       .map(slides => ({
         track: slides[0].parentElement,
-        slides: slides.map(el => ({
-          el,
-          name: el.querySelector('[data-test="productCard-body-name"]')?.textContent.trim(),
-          placeholder: Boolean(el.querySelector('[data-test="product-card-skeleton-static"]')),
+        // A sponsored slide is an ad on its own, the carousel does not repeat it.
+        slides: slides.map(readItem).map(item => ({
+          ...item,
+          ad: item.sponsored,
+          placeholder: Boolean(item.el.querySelector('[data-test="product-card-skeleton-static"]')),
         })),
       })),
     // Rows of promoted products between the lists, mostly with a banner, and the discounted favourites, which only repeat items of the list below.

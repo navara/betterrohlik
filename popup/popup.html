@@ -7,11 +7,12 @@
   </head>
   <body>
     <h1>BetterRohlik</h1>
-    <label class="field">Výchozí řazení <select id="defaultSort"></select></label>
-    <label class="field">Kolik stránek načíst <select id="loadPages"></select></label>
+    <label>Výchozí řazení <select id="defaultSort"></select></label>
+    <label>Kolik stránek načíst <select id="loadPages"></select></label>
     <p>Abecední řazení načítá vždy všechno.</p>
-    <label><input type="checkbox" id="hideSponsored"> Skrýt sponzorované</label>
-    <label><input type="checkbox" id="hideSoldOut"> Skrýt vyprodané</label>
+    <label>Sponzorované <select id="sponsored"></select></label>
+    <p>Reklamní řádky mezi seznamy skryje i volba Na konec.</p>
+    <label>Vyprodané <select id="soldOut"></select></label>
     <p id="error" role="alert" hidden>Nastavení se nepodařilo uložit nebo načíst.</p>
     <script src="../config/cz.js"></script>
     <script src="../src/settings.js"></script>

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 require('../config/cz.js');
+require('../src/settings.js');
 require('../src/core.js');
 
 const { config } = BR;
@@ -39,24 +40,31 @@ test('pagesLoaded counts by the page size of the site and ignores the extra ad',
 });
 
 const sorted = names => {
-  const ranks = BR.alphaRanks(names, config.locale);
-  return names.map((_, rank) => names[ranks.indexOf(rank)]);
+  const positions = BR.positions(names.map(name => ({ name, group: 0 })), true, config.locale);
+  return names.map((_, position) => names[positions.indexOf(position)]);
 };
 
-test('alphaRanks follows the Czech alphabet and reads numbers as numbers', () => {
+test('positions follow the Czech alphabet and reads numbers as numbers', () => {
   assert.deepEqual(sorted(['Chléb', 'čaj', 'Hrách', 'cukr', 'Iont', 'Dort']), ['cukr', 'čaj', 'Dort', 'Hrách', 'Chléb', 'Iont']);
   assert.deepEqual(sorted(['Mléko 10 l', 'Mléko 2 l']), ['Mléko 2 l', 'Mléko 10 l']);
 });
 
-test('alphaRanks puts items without a name last and keeps the order of equal names', () => {
-  assert.deepEqual(BR.alphaRanks([undefined, 'b', undefined, 'a'], 'cs'), [2, 1, 3, 0]);
-  assert.deepEqual(BR.alphaRanks(['a', 'A', 'a'], 'cs'), [0, 1, 2]);
+test('positions put items without a name last and keep the order of equal names', () => {
+  const alpha = names => BR.positions(names.map(name => ({ name, group: 0 })), true, 'cs');
+  assert.deepEqual(alpha([undefined, 'b', undefined, 'a']), [2, 1, 3, 0]);
+  assert.deepEqual(alpha(['a', 'A', 'a']), [0, 1, 2]);
 });
 
-test('sponsoredHidden hides only the extra copy', () => {
+test('positions put higher groups last, with and without the alphabet', () => {
+  const items = [{ name: 'd', group: 2 }, { name: 'c', group: 0 }, { name: 'b', group: 1 }, { name: 'a', group: 0 }];
+  assert.deepEqual(BR.positions(items, false, 'cs'), [3, 0, 2, 1]);
+  assert.deepEqual(BR.positions(items, true, 'cs'), [3, 1, 2, 0]);
+});
+
+test('findAds finds only the extra copy', () => {
   const ad = id => ({ id, sponsored: true });
   const plain = id => ({ id, sponsored: false });
-  const check = (cards, complete, expected) => assert.deepEqual(BR.sponsoredHidden(cards, complete), expected);
+  const check = (cards, complete, expected) => assert.deepEqual(BR.findAds(cards, complete), expected);
   check([ad(1), plain(2), ad(1)], true, [true, false, false]);
   check([ad(1), plain(2), ad(1)], false, [true, false, false]);
   check([ad(1), plain(2), plain(1)], true, [true, false, false]);
@@ -84,4 +92,15 @@ test('changeDefault applies the new default over the current sort', () => {
   assert.deepEqual(BR.changeDefault('price-asc', { sort: 'price-desc' }), { alpha: false, pending: 'price-asc' });
   assert.deepEqual(BR.changeDefault('recommended', { sort: 'price-desc' }), { alpha: false, pending: 'recommended' });
   assert.deepEqual(BR.changeDefault('recommended', { sort: null }), { alpha: false, pending: null });
+});
+
+test('readSettings carries the switches of version 0.1.0 over until a new choice is saved', async () => {
+  const read = stored => {
+    globalThis.chrome = { storage: { sync: { get: async keys => (Array.isArray(keys) ? stored : { ...keys, ...stored }) } } };
+    return BR.readSettings();
+  };
+  assert.deepEqual(await read({}), BR.defaults);
+  const old = await read({ hideSponsored: true, hideSoldOut: false });
+  assert.deepEqual([old.sponsored, old.soldOut], ['hide', 'show']);
+  assert.equal((await read({ hideSponsored: true, sponsored: 'last' })).sponsored, 'last');
 });
