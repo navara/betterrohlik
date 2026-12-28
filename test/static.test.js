@@ -27,6 +27,13 @@ test('every script and style in src is loaded, and every loaded file exists', ()
   for (const file of linked) read(path.join('popup', file));
 });
 
+test('every icon has the size the manifest claims', () => {
+  for (const [size, file] of Object.entries(manifest.icons)) {
+    const png = fs.readFileSync(path.join(root, file));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [Number(size), Number(size)], file);
+  }
+});
+
 test('scripts are loaded in the order and the world they rely on', () => {
   assert.equal(entry.js[0], 'config/cz.js');
   assert.equal(entry.js.at(-1), 'src/main.js');
