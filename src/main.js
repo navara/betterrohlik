@@ -4,6 +4,7 @@ globalThis.BR ??= {};
 (async () => {
   const USERSCRIPT_BUTTON = 'abc-sort';
   const CHECK_AFTER_MS = 5000;
+  const READY_TIMEOUT_MS = 12000;
   const OFF = { alpha: false, sponsored: 'show', soldOut: 'show' };
   const { config } = BR;
 
@@ -14,6 +15,8 @@ globalThis.BR ??= {};
   let list = null;
   let away = false;
   let sortClicked = false;
+  // The step in the history and its sort at the last click on one of the site's sorts.
+  let clickedAt = null;
   let active = false;
   let queued = false;
   let checkFrom = 0;
@@ -65,6 +68,21 @@ globalThis.BR ??= {};
     BR.carousels.sync(OFF);
     BR.sponsored.sync({ lists, mode: 'show' });
     BR.soldOut.sync({ lists, mode: 'show' });
+    for (const topic of ['missing', 'sort', 'failed']) BR.status(topic, null);
+  }
+
+  // One broken feature must not take the others down with it, and must not fail silently.
+  function runFeatures(features) {
+    let failed = false;
+    for (const feature of features) {
+      try {
+        feature();
+      } catch (error) {
+        console.error(error);
+        failed = true;
+      }
+    }
+    BR.status('failed', failed ? config.text.failed : null);
   }
 
   function update() {
@@ -88,7 +106,7 @@ globalThis.BR ??= {};
       // address without a click on a sort control means a link or a step in the history.
       const sortMoved = page.sort !== state.sort && !sortClicked;
       if (page.key !== state.key || (away && !viaHistory) || sortMoved) {
-        const before = viaHistory && page.key !== state.key ? remembered.get(navigation.currentEntry.key) : null;
+        const before = viaHistory ? remembered.get(navigation.currentEntry.key) : null;
         setSort(page, before ? { alpha: before.alpha, pending: null } : BR.arrive(settings.defaultSort, page, viaHistory));
         checkFrom = Date.now() + CHECK_AFTER_MS;
         setTimeout(schedule, CHECK_AFTER_MS + 100);
@@ -109,20 +127,30 @@ globalThis.BR ??= {};
     viaHistory = false;
 
     const { sponsored, soldOut } = settings;
-    BR.sort.sync({ lists, alpha: state.alpha, sponsoredLast: sponsored === 'last', soldOutLast: soldOut === 'last' });
-    BR.carousels.sync({ alpha: state.alpha, sponsored, soldOut });
-    if (page.key && BR.defaultSort.sync({ page, pending: state.pending, schedule })) state.pending = null;
-    BR.sponsored.sync({ lists, mode: sponsored });
-    BR.soldOut.sync({ lists, mode: soldOut });
-    const pages = state.alpha || settings.loadPages === 'all' ? Infinity : settings.loadPages;
-    BR.loadPages.sync({
-      list,
-      key: state.key,
-      // The list is about to be replaced by the sorted one while the default sort is pending.
-      pages: state.key && !state.pending ? pages : 0,
-      hiding: sponsored === 'hide' || soldOut === 'hide',
-      schedule,
-    });
+    runFeatures([
+      () => BR.sort.sync({ lists, alpha: state.alpha, sponsoredLast: sponsored === 'last', soldOutLast: soldOut === 'last' }),
+      () => BR.carousels.sync({ alpha: state.alpha, sponsored, soldOut }),
+      () => {
+        if (!page.key) return;
+        const { pending } = state;
+        // Counts as done also after an error, because no pages are loaded while the sort is pending.
+        state.pending = null;
+        if (!BR.defaultSort.sync({ page, pending, hasList: lists.length > 0, schedule })) state.pending = pending;
+      },
+      () => BR.sponsored.sync({ lists, mode: sponsored }),
+      () => BR.soldOut.sync({ lists, mode: soldOut }),
+      () => {
+        const pages = state.alpha || settings.loadPages === 'all' ? Infinity : settings.loadPages;
+        BR.loadPages.sync({
+          list,
+          key: state.key,
+          // The list is about to be replaced by the sorted one while the default sort is pending.
+          pages: state.key && !state.pending ? pages : 0,
+          hiding: sponsored === 'hide' || soldOut === 'hide',
+          schedule,
+        });
+      },
+    ]);
     if (page.key) check(page.key, lists);
     else BR.status('missing', null);
   }
@@ -145,8 +173,9 @@ globalThis.BR ??= {};
     throw error;
   }
 
-  // Set by ready.js.
-  while (!('brReady' in document.documentElement.dataset)) await new Promise(resolve => setTimeout(resolve, 50));
+  // Set by ready.js, which gives up waiting a little earlier.
+  const giveUpAt = Date.now() + READY_TIMEOUT_MS;
+  while (!('brReady' in document.documentElement.dataset) && Date.now() < giveUpAt) await new Promise(resolve => setTimeout(resolve, 50));
 
   // Any of the site's own sort buttons switches alphabetical order off, including the one that is already selected.
   document.addEventListener('click', ({ target }) => {
@@ -156,13 +185,25 @@ globalThis.BR ??= {};
     if (!alpha) sortClicked = true;
     if (BR.defaultSort.isClicking()) return;
     BR.defaultSort.begin(null);
+    if (!alpha) clickedAt = { key: navigation.currentEntry.key, alpha: state.alpha };
     Object.assign(state, { alpha, pending: null });
     if (alpha) BR.sort.closeMenu();
     schedule();
   }, true);
 
+  // The click has already switched alphabetical order off when the address changes, but the step left behind had it on.
+  navigation.addEventListener('currententrychange', ({ navigationType, from }) => {
+    if (navigationType !== 'push') return;
+    const before = BR.parsePage(from.url, config);
+    const after = BR.parsePage(navigation.currentEntry.url, config);
+    if (clickedAt?.key === from.key && before.key === after.key && before.sort !== after.sort) remembered.set(from.key, { alpha: clickedAt.alpha });
+    clickedAt = null;
+  });
+
   addEventListener('popstate', () => {
     viaHistory = true;
+    // A step in the history is never the answer to a click on a sort.
+    sortClicked = false;
     schedule();
   });
 

@@ -19,33 +19,40 @@ globalThis.BR ??= {};
 
   // Pins the sentinel into the viewport and hides it again, which fires the site's own lazy loading without scrolling the page.
   async function load(schedule) {
-    running = true;
     let count = countProducts();
+    running = true;
     deadline = Date.now() + STALL_MS;
     let sentinel;
-    while (wanted(count) && (sentinel = BR.page.sentinel())) {
-      BR.status('load', BR.config.text.loading(count));
-      BR.progress(limit === Infinity || Math.min(1, count / (limit * BR.pageSize(key))));
-      sentinel.style.cssText = 'position:fixed;top:50%;left:50%;width:1px;height:1px;pointer-events:none';
-      await sleep(150);
-      sentinel.style.cssText = 'display:none';
-      // Stays hidden until the page arrives, otherwise the site would ask for one page more than wanted. Not for long, though, because a site that is
-      // still starting can miss the first request.
-      const answerBy = Date.now() + ANSWER_MS;
-      let now;
-      do {
-        await sleep(50);
-        now = countProducts();
-      } while (now === count && Date.now() < answerBy);
-      sentinel.style.cssText = '';
-      // A background tab does not render, so the site loads nothing there and that is not a stall.
-      if (now !== count || document.hidden) {
-        count = now;
-        deadline = Date.now() + STALL_MS;
-      } else if (Date.now() > deadline) {
-        stalledAt = count;
-        break;
+    try {
+      while (wanted(count) && (sentinel = BR.page.sentinel())) {
+        BR.status('load', BR.config.text.loading(count));
+        BR.progress(limit === Infinity || Math.min(1, count / (limit * BR.pageSize(key))));
+        sentinel.style.cssText = 'position:fixed;top:50%;left:50%;width:1px;height:1px;pointer-events:none';
+        await sleep(150);
+        sentinel.style.cssText = 'display:none';
+        // Stays hidden until the page arrives, otherwise the site would ask for one page more than wanted. Not for long, though, because a site that is
+        // still starting can miss the first request.
+        const answerBy = Date.now() + ANSWER_MS;
+        let now;
+        do {
+          await sleep(50);
+          now = countProducts();
+        } while (now === count && Date.now() < answerBy);
+        sentinel.style.cssText = '';
+        // A background tab does not render, so the site loads nothing there and that is not a stall.
+        if (now !== count || document.hidden) {
+          count = now;
+          deadline = Date.now() + STALL_MS;
+        } else if (Date.now() > deadline) {
+          stalledAt = count;
+          break;
+        }
       }
+    } catch (error) {
+      // Counts as a stall, so that the user learns about it and the next update does not run into the same error again.
+      console.error(error);
+      stalledAt = count;
+      if (sentinel) sentinel.style.cssText = '';
     }
     running = false;
     BR.progress(null);

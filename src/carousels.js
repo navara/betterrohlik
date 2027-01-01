@@ -35,7 +35,8 @@ globalThis.BR ??= {};
     };
     const positions = BR.positions(slides.map(slide => ({ name: slide.name, group: group(slide) })), alpha, BR.config.locale);
     const scrolled = -new DOMMatrix(getComputedStyle(track).transform).m41;
-    const inView = Math.round(scrolled / slides[0].el.offsetWidth) || 0;
+    const width = slides[0].el.offsetWidth;
+    const inView = width ? Math.round(scrolled / width) : 0;
     slides.forEach(({ el, placeholder }, index) => {
       const hidden = knocking && placeholder;
       const steps = (hidden ? inView : positions[index]) - index;

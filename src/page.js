@@ -66,7 +66,7 @@ globalThis.BR ??= {};
     // Wide windows have a row of tabs, narrow ones a menu whose options exist only while it is open.
     tabs: () => document.querySelector(TABS),
     tab: value => document.querySelector(`${TABS} [data-test="sorting-tab-${value}"]`),
-    menuButton: () => document.querySelector('[data-test="IconSort"]')?.closest('button'),
+    menuButton: () => document.querySelector('[data-test="sortingButton"] [data-test="IconSort"]')?.closest('button'),
     option: value => document.querySelector(value ? `${OPTION}[data-test-value="${value}"]` : OPTION),
   };
 })();

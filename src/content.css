@@ -51,5 +51,6 @@
   color: #fff;
   font: 14px/1.4 system-ui, sans-serif;
   white-space: pre-line;
+  pointer-events: none;
   transform: translateX(-50%);
 }

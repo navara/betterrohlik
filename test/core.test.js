@@ -31,6 +31,13 @@ test('parsePage recognises other pages, and products as opened over a page', () 
   assert.deepEqual(parse('/1468428-coca-cola-cherry?categorySlug=300122168-kolove-napoje'), { key: null, sort: null });
 });
 
+test('parsePage reads the addresses of the site in another language', () => {
+  assert.deepEqual(parse('/en-CZ/c300124859-ledove-caje/sort/price-asc'), { key: 'c300124859', sort: 'price-asc' });
+  assert.deepEqual(parse('/en-CZ/1484428-sternthaler-mulled-wine'), { key: null, sort: null });
+  assert.deepEqual(parse('/en-CZ/me-oblibene'), { key: 'favorites', sort: null });
+  assert.deepEqual(parse('/en-CZ'), { key: 'page:', sort: null });
+});
+
 test('pagesLoaded counts by the page size of the site and ignores the extra ad', () => {
   assert.equal(BR.pagesLoaded(14, 'c1'), 1);
   assert.equal(BR.pagesLoaded(29, 'c1'), 2);
@@ -94,13 +101,20 @@ test('changeDefault applies the new default over the current sort', () => {
   assert.deepEqual(BR.changeDefault('recommended', { sort: null }), { alpha: false, pending: null });
 });
 
-test('readSettings carries the switches of version 0.1.0 over until a new choice is saved', async () => {
-  const read = stored => {
-    globalThis.chrome = { storage: { sync: { get: async keys => (Array.isArray(keys) ? stored : { ...keys, ...stored }) } } };
-    return BR.readSettings();
-  };
-  assert.deepEqual(await read({}), BR.defaults);
-  const old = await read({ hideSponsored: true, hideSoldOut: false });
+const readSettings = stored => {
+  globalThis.chrome = { storage: { sync: { get: async keys => (Array.isArray(keys) ? stored : { ...keys, ...stored }) } } };
+  return BR.readSettings();
+};
+
+test('readSettings carries the hiding switches of version 0.1.0 over until a new choice is saved', async () => {
+  assert.deepEqual(await readSettings({}), BR.defaults);
+  const old = await readSettings({ hideSponsored: true, hideSoldOut: false });
   assert.deepEqual([old.sponsored, old.soldOut], ['hide', 'show']);
-  assert.equal((await read({ hideSponsored: true, sponsored: 'last' })).sponsored, 'last');
+  assert.equal((await readSettings({ hideSponsored: true, sponsored: 'last' })).sponsored, 'last');
+});
+
+test('readSettings replaces unknown values by the defaults', async () => {
+  assert.deepEqual(await readSettings({ defaultSort: 'x"]', loadPages: 'many', sponsored: 7, soldOut: 'gone' }), BR.defaults);
+  const chosen = { defaultSort: 'price-desc', loadPages: 'all', sponsored: 'last', soldOut: 'hide' };
+  assert.deepEqual(await readSettings(chosen), chosen);
 });

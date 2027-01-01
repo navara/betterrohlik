@@ -7,6 +7,8 @@ globalThis.BR ??= {};
   BR.parsePage = (href, config) => {
     const url = new URL(href);
     const segments = url.pathname.split('/').filter(Boolean);
+    // The site in another language has the same addresses behind a prefix such as /en-CZ.
+    if (/^[a-z]{2}-[A-Z]{2}$/.test(segments[0])) segments.shift();
     const sortAt = segments.indexOf('sort');
     const sort = sortAt === -1 ? null : segments[sortAt + 1] ?? null;
     if (`/${segments[0]}` === config.searchPath) return { key: `q:${(url.searchParams.get('q') ?? '').trim().toLowerCase()}`, sort };

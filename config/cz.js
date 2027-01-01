@@ -21,6 +21,7 @@ BR.config = {
     conflict: 'BetterRohlik je vypnutý, protože běží i uživatelský skript pro abecední řazení. Vypněte ho v Tampermonkey a obnovte stránku.',
     orphan: 'BetterRohlik byl aktualizován. Obnovte stránku.',
     storageFailed: 'BetterRohlik: nepodařilo se načíst nastavení.',
+    failed: 'BetterRohlik: něco se nepovedlo, některé funkce na této stránce nefungují.',
     sortFailed: 'BetterRohlik: výchozí řazení se nepodařilo nastavit.',
     missing: parts => `BetterRohlik: Rohlík změnil stránku, nenašel jsem: ${parts.join(', ')}.`,
     list: 'seznam zboží',
