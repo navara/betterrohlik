@@ -3,3 +3,4 @@ STATE.md
 STATE/
 STOP
 .claude/settings.local.json
+dist/

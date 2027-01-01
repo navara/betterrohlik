@@ -8,7 +8,8 @@ const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
 const [ready, entry] = manifest.content_scripts;
-const files = ['manifest.json', ...['config', 'src', 'popup', 'test'].flatMap(dir => fs.readdirSync(path.join(root, dir)).map(name => `${dir}/${name}`))];
+const folders = ['config', 'src', 'popup', 'test', 'tools'];
+const files = ['manifest.json', ...folders.flatMap(dir => fs.readdirSync(path.join(root, dir)).map(name => `${dir}/${name}`))];
 
 test('the manifest asks only for storage and only for rohlik.cz', () => {
   assert.deepEqual(manifest.permissions, ['storage']);

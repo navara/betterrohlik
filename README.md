@@ -16,11 +16,13 @@ The settings are behind the toolbar icon and apply immediately.
 
 ## Installation
 
-1. Download or clone this repository.
+1. Download `betterrohlik-<version>.zip` from the [latest release](https://github.com/navara/betterrohlik/releases/latest) and unzip it somewhere permanent, or
+   clone this repository.
 2. Open `chrome://extensions` and turn on Developer mode.
-3. Click "Load unpacked" and choose the folder.
+3. Click "Load unpacked" and choose the unzipped `betterrohlik-<version>` folder, or the clone.
 
-After an update, click the reload arrow on the extension's card and refresh the open rohlik.cz tabs. Chrome 111 or newer is required.
+To update, replace the contents of the folder with the new version, click the reload arrow on the extension's card and refresh the open rohlik.cz tabs. Keep the
+folder itself: loaded from another one, the extension starts with the default settings. Chrome 111 or newer is required.
 
 ## Privacy
 
@@ -28,8 +30,12 @@ The only permission is `storage`, for the settings, which Chrome syncs with your
 
 ## Development
 
-Plain JavaScript without a build step or dependencies. `src/page.js` holds everything that depends on the site's markup, `config/cz.js` everything that depends on
-the country. Run the tests with `node --test`. They cover the logic and the manifest, not the live site.
+Plain JavaScript without a build step or dependencies. `src/page.js` holds everything that depends on the site's markup, `config/cz.js` everything that depends
+on the country. Run the tests with `node --test`. They cover the logic and the manifest, not the live site. `node tools/pack.cjs` builds the release zip in
+`dist/`.
+
+Pushing a tag `v<version>` publishes a release with the zip and the version's notes from `CHANGELOG.md`. A tag that does not match `manifest.json` or has no
+notes is refused.
 
 ## License
 
