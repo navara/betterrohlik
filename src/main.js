@@ -15,7 +15,8 @@ globalThis.BR ??= {};
   const remembered = new Map();
   let list = null;
   let away = false;
-  // The last click on one of the site's sorts that should change the address: when, in which step of the history, and whether alphabetical order was on.
+  // The last click on one of the site's sorts that should change the address: when, in which step of the history, whether alphabetical order is to be
+  // restored there, and whether the site has answered it.
   let click = null;
   let active = false;
   let queued = false;
@@ -103,7 +104,7 @@ globalThis.BR ??= {};
     if (page.key) {
       // Coming back to the same category with the Back button keeps its sort, opening it again from a link does not. A sort that changed in the
       // address without a click on a sort control means a link or a step in the history.
-      const sortMoved = page.sort !== state.sort && !(click && Date.now() - click.at < CLICK_VALID_MS);
+      const sortMoved = page.sort !== state.sort && !click?.answered;
       if (page.key !== state.key || (away && !viaHistory) || sortMoved) {
         const before = viaHistory ? remembered.get(navigation.currentEntry.key) : null;
         setSort(page, before ? { alpha: before.alpha, pending: null } : BR.arrive(settings.defaultSort, page, viaHistory));
@@ -181,9 +182,14 @@ globalThis.BR ??= {};
     if (!active || !(target instanceof Element)) return;
     const alpha = BR.sort.choice(target);
     if (alpha === null) return;
-    // Clicking the sort that the address already has changes nothing there.
-    const moves = !alpha && BR.page.sortValue(target) !== (BR.parsePage(location.href, config).sort ?? 'recommended');
-    click = moves ? { at: Date.now(), key: navigation.currentEntry.key, alpha: state.alpha } : null;
+    if (alpha) {
+      // The site may still answer an earlier click, which must not switch alphabetical order off again.
+      if (click) click.alpha = true;
+    } else {
+      // Clicking the sort that the address already has changes nothing there.
+      const moves = BR.page.sortValue(target) !== (BR.parsePage(location.href, config).sort ?? 'recommended');
+      click = moves ? { at: Date.now(), key: navigation.currentEntry.key, alpha: state.alpha, answered: false } : null;
+    }
     if (BR.defaultSort.isClicking()) return;
     BR.defaultSort.begin(null);
     Object.assign(state, { alpha, pending: null });
@@ -193,10 +199,12 @@ globalThis.BR ??= {};
 
   // The click has already switched alphabetical order off when the address changes, but the step left behind had it on.
   navigation.addEventListener('currententrychange', ({ navigationType, from }) => {
-    if (navigationType !== 'push' || click?.key !== from.key) return;
+    if (navigationType === 'traverse' || click?.key !== from.key) return;
     const before = BR.parsePage(from.url, config);
     const after = BR.parsePage(navigation.currentEntry.url, config);
-    if (before.key === after.key && before.sort !== after.sort) remembered.set(from.key, { alpha: click.alpha });
+    if (before.key !== after.key || before.sort === after.sort) return;
+    click.answered = Date.now() - click.at < CLICK_VALID_MS;
+    if (click.answered) remembered.set(from.key, { alpha: click.alpha });
   });
 
   addEventListener('popstate', () => {

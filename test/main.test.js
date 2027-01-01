@@ -204,6 +204,79 @@ test('a click is forgotten on another page', async () => {
   assert.equal(world.alpha, false);
 });
 
+test('alphabetical order chosen before the site answers an earlier click stays', async () => {
+  const byUser = await open('recommended');
+  byUser.click('price-asc');
+  byUser.click('alpha');
+  byUser.push(PRICE);
+  await byUser.redraw();
+  assert.equal(byUser.alpha, true);
+  byUser.back(0);
+  assert.equal(byUser.alpha, true);
+
+  const byDefault = await open('price-asc', { pending: true });
+  byDefault.clicking = true;
+  byDefault.click('price-asc');
+  byDefault.clicking = false;
+  byDefault.click('alpha');
+  byDefault.push(PRICE);
+  await byDefault.redraw();
+  assert.equal(byDefault.alpha, true);
+});
+
+test('an answer in time counts also when the update comes late', async () => {
+  const world = await open('price-desc', { pending: true });
+  world.push(PRICE);
+  await world.redraw();
+  world.click('recommended');
+  world.push(LIST);
+  world.now += 10001;
+  await world.redraw();
+  assert.equal(world.pages, 4);
+});
+
+test('a click that was never answered does not change what Back returns to', async () => {
+  const world = await open('recommended');
+  world.click('alpha');
+  world.click('price-asc');
+  world.now += 60000;
+  await world.redraw();
+  world.push(PRICE);
+  await world.redraw();
+  world.back(0);
+  assert.equal(world.alpha, false);
+});
+
+test('Back right after an answer returns to the order of that step', async () => {
+  const world = await open('alpha');
+  world.push(PRICE);
+  await world.redraw();
+  world.click('recommended');
+  world.push(LIST);
+  world.back(0);
+  assert.equal(world.alpha, true);
+});
+
+test('one click answers for one change of the sort only, and only in its own step', async () => {
+  const world = await open('alpha');
+  world.click('price-asc');
+  world.push(PRICE);
+  await world.redraw();
+  world.push(LIST);
+  await world.redraw();
+  assert.equal(world.alpha, true);
+
+  const other = await open('alpha');
+  other.push(PRICE);
+  await other.redraw();
+  other.click('recommended');
+  other.push('/c1-x/bio/bio/sort/price-asc');
+  await other.redraw();
+  other.push('/c1-x/bio/bio');
+  await other.redraw();
+  assert.equal(other.alpha, true);
+});
+
 test('a changed default does not inherit an old click', async () => {
   const world = await open('recommended');
   world.click('price-asc');

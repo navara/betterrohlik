@@ -33,7 +33,7 @@ function load(feature, page) {
   });
   for (const file of ['config/cz.js', 'src/core.js', feature]) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context);
   const { BR } = context;
-  BR.page = page;
+  if (page) BR.page = page;
   BR.status = (topic, text) => world.statuses.set(topic, text);
   BR.progress = () => {};
   return { BR, world };
@@ -68,6 +68,26 @@ test('giving up a default sort is reported where the other sorts are offered', (
     assert.equal(sync(), true);
     assert.equal(world.statuses.get('sort'), text && BR.config.text[text]);
   }
+});
+
+test('a default sort that the site did not take is clicked again', () => {
+  let clicks = 0;
+  const { BR, world } = load('src/default-sort.js', { ...sortPage, tab: () => ({ click: () => { clicks += 1; } }) });
+  const sync = () => BR.defaultSort.sync({ page: unsorted, pending: 'price-asc', hasList: true, schedule: idle });
+  BR.defaultSort.begin('price-asc');
+  sync();
+  world.now += world.timers[0] - 1;
+  sync();
+  assert.equal(clicks, 2);
+});
+
+test('sortValue reads the sort from a tab, an option of the menu, or nothing', () => {
+  const { BR } = load('src/page.js');
+  const value = dataset => BR.page.sortValue({ closest: () => dataset && { dataset } });
+  assert.equal(value({ test: 'sorting-tab-unit-price-asc' }), 'unit-price-asc');
+  assert.equal(value({ test: 'sortingDropdown-item-2', testValue: 'price-asc' }), 'price-asc');
+  assert.equal(value({}), undefined);
+  assert.equal(value(null), undefined);
 });
 
 test('an open menu without the wanted sort is closed, and a category says so', () => {
