@@ -18,8 +18,8 @@ async function open(defaultSort, { pending = false } = {}) {
   const entries = [{ key: 'step0', url: `https://www.rohlik.cz${LIST}` }];
   const frames = [];
   class Element {
-    closest() {
-      return this.value === 'link' ? this : null;
+    closest(selector) {
+      return selector === 'a[href]' && this.href ? this : null;
     }
   }
   const location = new URL(entries[0].url);
@@ -49,6 +49,7 @@ async function open(defaultSort, { pending = false } = {}) {
     if (world.breaks[name]) throw new Error(name);
     if (name === 'sort') world.alpha = args.alpha;
     if (name === 'loadPages') world.pages = args.pages;
+    if (name === 'defaultSort') world.wanted = args.pending;
     return result;
   };
   Object.assign(BR, {
@@ -63,7 +64,7 @@ async function open(defaultSort, { pending = false } = {}) {
       canonical: () => world.canonical && `https://www.rohlik.cz${world.canonical}`,
       sortValue: target => target.value,
     },
-    sort: { sync: feature('sort'), choice: target => (target.value === 'link' ? null : target.value === 'alpha'), closeMenu: () => {}, remove: () => {} },
+    sort: { sync: feature('sort'), choice: target => (target.href ? null : target.value === 'alpha'), closeMenu: () => {}, remove: () => {} },
     carousels: { sync: feature('carousels') },
     defaultSort: { sync: feature('defaultSort', !pending), begin: () => {}, isClicking: () => Boolean(world.clicking) },
     sponsored: { sync: feature('sponsored') },
@@ -92,6 +93,10 @@ async function open(defaultSort, { pending = false } = {}) {
       emit('click', { target: Object.assign(new Element(), { value }) });
       frame();
     },
+    clickLink: (url, keys = {}) => {
+      emit('click', { target: Object.assign(new Element(), { href: `https://www.rohlik.cz${url}` }), ...keys });
+      frame();
+    },
     // The site has answered a click or a link. The caller starts the update with redraw, as the observer does on the site.
     push: (url, { drawn = true } = {}) => {
       if (drawn) Object.assign(world, { item: url, canonical: url });
@@ -105,6 +110,12 @@ async function open(defaultSort, { pending = false } = {}) {
     },
     // A change of the settings that changes nothing, which runs one update.
     redraw: () => settingsChanged({}),
+    // One update. Says whether it asked for the default sort.
+    sorts: async () => {
+      world.wanted = null;
+      await settingsChanged({});
+      return world.wanted === settings.defaultSort;
+    },
     changeDefault: value => {
       settings.defaultSort = value;
       return settingsChanged({ defaultSort: {} });
@@ -149,49 +160,63 @@ test('pages are loaded only when the default sort is done, also when it broke', 
 
 test('the default sort waits until the list of the new category is drawn', async () => {
   const world = await open('price-asc', { pending: true });
-  const clicks = async () => {
-    world.calls.length = 0;
-    await world.redraw();
-    return world.calls.includes('defaultSort');
-  };
-  assert.equal(await clicks(), true);
+  assert.equal(await world.sorts(), true);
   // The site changes the address first, and its sort control still belongs to the old category, whose list can change meanwhile.
   world.push('/c2-y', { drawn: false });
-  assert.equal(await clicks(), false);
+  assert.equal(await world.sorts(), false);
   assert.equal(world.pages, 0);
   world.item = 'of c1, sorted';
-  assert.equal(await clicks(), false);
+  assert.equal(await world.sorts(), false);
   world.canonical = '/c9-between';
-  assert.equal(await clicks(), false);
+  assert.equal(await world.sorts(), false);
   world.canonical = '/c2-y';
-  assert.equal(await clicks(), true);
-  assert.equal(await clicks(), true);
+  assert.equal(await world.sorts(), true);
+  assert.equal(await world.sorts(), true);
 
   // A page that never says what it is does not block the sort for good.
   world.push('/c3-z', { drawn: false });
-  assert.equal(await clicks(), false);
+  assert.equal(await world.sorts(), false);
   world.now += 10000;
-  assert.equal(await clicks(), true);
+  assert.equal(await world.sorts(), true);
 
   // A search has no canonical address, its list is emptied and filled again.
   world.push('/hledat?q=caj', { drawn: false });
   world.canonical = null;
-  assert.equal(await clicks(), false);
+  assert.equal(await world.sorts(), false);
   world.item = null;
-  assert.equal(await clicks(), false);
+  assert.equal(await world.sorts(), false);
   world.item = 'of the search';
-  assert.equal(await clicks(), true);
+  assert.equal(await world.sorts(), true);
 });
 
-test('a click on a link gives up a default sort that is still pending', async () => {
+test('a click on a link to another page holds the default sort back until the site follows it', async () => {
   const world = await open('price-asc', { pending: true });
-  assert.equal(world.pages, 0);
-  world.click('link');
-  await world.redraw();
-  assert.equal(world.pages, 4);
+  world.clickLink('/c2-y');
+  assert.equal(await world.sorts(), false);
   world.push('/c2-y');
-  await world.redraw();
-  assert.equal(world.pages, 0);
+  assert.equal(await world.sorts(), true);
+
+  // A product opens over the list, and closing it is not a new arrival.
+  world.clickLink('/123-product');
+  assert.equal(await world.sorts(), false);
+  world.push('/123-product', { drawn: false });
+  assert.equal(await world.sorts(), false);
+  world.back(1);
+  assert.equal(await world.sorts(), true);
+
+  // A link that the site uses for something else.
+  world.clickLink('/c3-z');
+  assert.equal(await world.sorts(), false);
+  world.now += 5000;
+  assert.equal(await world.sorts(), true);
+});
+
+test('links that do not leave the page do not hold the default sort back', async () => {
+  const world = await open('price-asc', { pending: true });
+  world.clickLink(LIST);
+  assert.equal(await world.sorts(), true);
+  for (const key of ['ctrlKey', 'metaKey', 'shiftKey']) world.clickLink('/c2-y', { [key]: true });
+  assert.equal(await world.sorts(), true);
 });
 
 test('Back returns to alphabetical order chosen by hand', async () => {

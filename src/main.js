@@ -7,6 +7,7 @@ globalThis.BR ??= {};
   const READY_TIMEOUT_MS = 12000;
   const CLICK_VALID_MS = 10000;
   const DRAW_TIMEOUT_MS = 10000;
+  const LEAVE_TIMEOUT_MS = 5000;
   const OFF = { alpha: false, sponsored: 'show', soldOut: 'show' };
   const { config } = BR;
 
@@ -23,6 +24,8 @@ globalThis.BR ??= {};
   // control belongs to the page before, and a click on it would lead back there. Holds the first item of the list at the change, and a time limit.
   let waiting = null;
   let firstItem = null;
+  // The address at a click on a link to another page, and a time limit. A default sort clicked before the site follows the link would cancel it.
+  let leaving = null;
   let active = false;
   let queued = false;
   let checkFrom = 0;
@@ -114,6 +117,7 @@ globalThis.BR ??= {};
     const page = BR.parsePage(location.href, config);
     const before = firstItem;
     firstItem = lists.flatMap(({ items }) => items)[0]?.el;
+    if (leaving && (leaving.from !== location.href || Date.now() >= leaving.until)) leaving = null;
     if (page.key) {
       // Coming back to the same category with the Back button keeps its sort, opening it again from a link does not. A sort that changed in the
       // address without a click on a sort control means a link or a step in the history.
@@ -150,6 +154,7 @@ globalThis.BR ??= {};
       () => {
         if (!page.key) return;
         if (waiting && Date.now() < waiting.until && !isDrawn(page.key)) return;
+        if (leaving) return;
         waiting = null;
         const { pending } = state;
         // Counts as done also after an error, because no pages are loaded while the sort is pending.
@@ -197,14 +202,14 @@ globalThis.BR ??= {};
   while (!('brReady' in document.documentElement.dataset) && Date.now() < giveUpAt) await new Promise(resolve => setTimeout(resolve, 50));
 
   // Any of the site's own sort buttons switches alphabetical order off, including the one that is already selected.
-  document.addEventListener('click', ({ target }) => {
+  document.addEventListener('click', ({ target, ctrlKey, metaKey, shiftKey }) => {
     if (!active || !(target instanceof Element)) return;
     const alpha = BR.sort.choice(target);
     if (alpha === null) {
-      // The user is going elsewhere, and a default sort clicked now would take them back.
-      if (state.pending && target.closest('a[href]')) {
-        BR.defaultSort.begin(null);
-        state.pending = null;
+      const link = state.pending && !ctrlKey && !metaKey && !shiftKey && target.closest('a[href]');
+      if (link && BR.parsePage(link.href, config).key !== state.key) {
+        leaving = { from: location.href, until: Date.now() + LEAVE_TIMEOUT_MS };
+        setTimeout(schedule, LEAVE_TIMEOUT_MS + 100);
       }
       return;
     }
@@ -242,5 +247,7 @@ globalThis.BR ??= {};
 
   active = true;
   observer.observe(document.body, { childList: true, subtree: true });
+  // The canonical address is there.
+  observer.observe(document.head, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
   run([update]);
 })();
