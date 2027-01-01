@@ -10,14 +10,18 @@ const LIST = '/c1-x';
 const PRICE = '/c1-x/sort/price-asc';
 
 async function open(defaultSort, { pending = false } = {}) {
-  const world = { now: 100000, statuses: new Map(), alpha: null, calls: [], errors: [], breaks: {} };
+  const world = { now: 100000, statuses: new Map(), alpha: null, item: 'first', canonical: LIST, calls: [], errors: [], breaks: {} };
   const settings = { defaultSort, loadPages: 4, sponsored: 'show', soldOut: 'show' };
   const listeners = {};
   const listen = (type, listener) => { (listeners[type] ??= []).push(listener); };
   const emit = (type, event) => (listeners[type] ?? []).forEach(listener => listener(event));
   const entries = [{ key: 'step0', url: `https://www.rohlik.cz${LIST}` }];
   const frames = [];
-  class Element {}
+  class Element {
+    closest() {
+      return this.value === 'link' ? this : null;
+    }
+  }
   const location = new URL(entries[0].url);
   const navigation = { currentEntry: entries[0], addEventListener: listen };
   const context = vm.createContext({
@@ -53,12 +57,13 @@ async function open(defaultSort, { pending = false } = {}) {
     page: {
       lists: () => {
         if (world.breaks.lists) throw new Error('lists');
-        return [{ grid: true, items: [{ id: 1, name: 'a' }] }];
+        return world.item ? [{ grid: true, items: [{ id: 1, name: 'a', el: world.item }] }] : [];
       },
       tabs: () => ({}),
+      canonical: () => world.canonical && `https://www.rohlik.cz${world.canonical}`,
       sortValue: target => target.value,
     },
-    sort: { sync: feature('sort'), choice: target => target.value === 'alpha', closeMenu: () => {}, remove: () => {} },
+    sort: { sync: feature('sort'), choice: target => (target.value === 'link' ? null : target.value === 'alpha'), closeMenu: () => {}, remove: () => {} },
     carousels: { sync: feature('carousels') },
     defaultSort: { sync: feature('defaultSort', !pending), begin: () => {}, isClicking: () => Boolean(world.clicking) },
     sponsored: { sync: feature('sponsored') },
@@ -88,7 +93,8 @@ async function open(defaultSort, { pending = false } = {}) {
       frame();
     },
     // The site has answered a click or a link. The caller starts the update with redraw, as the observer does on the site.
-    push: url => {
+    push: (url, { drawn = true } = {}) => {
+      if (drawn) Object.assign(world, { item: url, canonical: url });
       const entry = { key: `step${entries.length}`, url: `https://www.rohlik.cz${url}` };
       entries.push(entry);
       show('push', entry);
@@ -139,6 +145,53 @@ test('pages are loaded only when the default sort is done, also when it broke', 
   world.breaks.defaultSort = true;
   await world.redraw();
   assert.equal(world.pages, 4);
+});
+
+test('the default sort waits until the list of the new category is drawn', async () => {
+  const world = await open('price-asc', { pending: true });
+  const clicks = async () => {
+    world.calls.length = 0;
+    await world.redraw();
+    return world.calls.includes('defaultSort');
+  };
+  assert.equal(await clicks(), true);
+  // The site changes the address first, and its sort control still belongs to the old category, whose list can change meanwhile.
+  world.push('/c2-y', { drawn: false });
+  assert.equal(await clicks(), false);
+  assert.equal(world.pages, 0);
+  world.item = 'of c1, sorted';
+  assert.equal(await clicks(), false);
+  world.canonical = '/c9-between';
+  assert.equal(await clicks(), false);
+  world.canonical = '/c2-y';
+  assert.equal(await clicks(), true);
+  assert.equal(await clicks(), true);
+
+  // A page that never says what it is does not block the sort for good.
+  world.push('/c3-z', { drawn: false });
+  assert.equal(await clicks(), false);
+  world.now += 10000;
+  assert.equal(await clicks(), true);
+
+  // A search has no canonical address, its list is emptied and filled again.
+  world.push('/hledat?q=caj', { drawn: false });
+  world.canonical = null;
+  assert.equal(await clicks(), false);
+  world.item = null;
+  assert.equal(await clicks(), false);
+  world.item = 'of the search';
+  assert.equal(await clicks(), true);
+});
+
+test('a click on a link gives up a default sort that is still pending', async () => {
+  const world = await open('price-asc', { pending: true });
+  assert.equal(world.pages, 0);
+  world.click('link');
+  await world.redraw();
+  assert.equal(world.pages, 4);
+  world.push('/c2-y');
+  await world.redraw();
+  assert.equal(world.pages, 0);
 });
 
 test('Back returns to alphabetical order chosen by hand', async () => {

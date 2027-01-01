@@ -39,6 +39,8 @@ globalThis.BR ??= {};
     TABS,
     OPTION,
     sentinel,
+    // The address of the category that is really drawn, without its filters and sort. Searches and pages of the user have none.
+    canonical: () => document.querySelector('link[rel="canonical"]')?.href,
     // A grid is a whole category or search, loaded page by page. A preview is one section of a parent category, about 14 items that never load
     // further. The pages of brands have a list of their own, complete from the start.
     lists: () => [

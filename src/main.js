@@ -6,6 +6,7 @@ globalThis.BR ??= {};
   const CHECK_AFTER_MS = 5000;
   const READY_TIMEOUT_MS = 12000;
   const CLICK_VALID_MS = 10000;
+  const DRAW_TIMEOUT_MS = 10000;
   const OFF = { alpha: false, sponsored: 'show', soldOut: 'show' };
   const { config } = BR;
 
@@ -18,6 +19,10 @@ globalThis.BR ??= {};
   // The last click on one of the site's sorts that should change the address: when, in which step of the history, whether alphabetical order is to be
   // restored there, and whether the site has answered it.
   let click = null;
+  // After a link the site changes the address first and draws the page up to seconds later, sometimes with another page in between. Until then the sort
+  // control belongs to the page before, and a click on it would lead back there. Holds the first item of the list at the change, and a time limit.
+  let waiting = null;
+  let firstItem = null;
   let active = false;
   let queued = false;
   let checkFrom = 0;
@@ -85,6 +90,12 @@ globalThis.BR ??= {};
     }
   }
 
+  function isDrawn(key) {
+    const canonical = BR.page.canonical();
+    if (canonical) return BR.parsePage(canonical, config).key === key;
+    return /^(q:|favorites)/.test(key) && Boolean(firstItem) && firstItem !== waiting.item;
+  }
+
   function update() {
     if (!active) return;
     // The extension was reloaded or removed while the page stayed open.
@@ -101,13 +112,19 @@ globalThis.BR ??= {};
 
     const lists = BR.page.lists();
     const page = BR.parsePage(location.href, config);
+    const before = firstItem;
+    firstItem = lists.flatMap(({ items }) => items)[0]?.el;
     if (page.key) {
       // Coming back to the same category with the Back button keeps its sort, opening it again from a link does not. A sort that changed in the
       // address without a click on a sort control means a link or a step in the history.
       const sortMoved = page.sort !== state.sort && !click?.answered;
       if (page.key !== state.key || (away && !viaHistory) || sortMoved) {
-        const before = viaHistory ? remembered.get(navigation.currentEntry.key) : null;
-        setSort(page, before ? { alpha: before.alpha, pending: null } : BR.arrive(settings.defaultSort, page, viaHistory));
+        if (state.key) {
+          waiting = { item: before, until: Date.now() + DRAW_TIMEOUT_MS };
+          setTimeout(schedule, DRAW_TIMEOUT_MS + 100);
+        }
+        const last = viaHistory ? remembered.get(navigation.currentEntry.key) : null;
+        setSort(page, last ? { alpha: last.alpha, pending: null } : BR.arrive(settings.defaultSort, page, viaHistory));
         checkFrom = Date.now() + CHECK_AFTER_MS;
         setTimeout(schedule, CHECK_AFTER_MS + 100);
       } else if (page.sort !== state.sort) {
@@ -132,6 +149,8 @@ globalThis.BR ??= {};
       () => BR.carousels.sync({ alpha: state.alpha, sponsored, soldOut }),
       () => {
         if (!page.key) return;
+        if (waiting && Date.now() < waiting.until && !isDrawn(page.key)) return;
+        waiting = null;
         const { pending } = state;
         // Counts as done also after an error, because no pages are loaded while the sort is pending.
         state.pending = null;
@@ -181,7 +200,14 @@ globalThis.BR ??= {};
   document.addEventListener('click', ({ target }) => {
     if (!active || !(target instanceof Element)) return;
     const alpha = BR.sort.choice(target);
-    if (alpha === null) return;
+    if (alpha === null) {
+      // The user is going elsewhere, and a default sort clicked now would take them back.
+      if (state.pending && target.closest('a[href]')) {
+        BR.defaultSort.begin(null);
+        state.pending = null;
+      }
+      return;
+    }
     if (alpha) {
       // The site may still answer an earlier click, which must not switch alphabetical order off again.
       if (click) click.alpha = true;
