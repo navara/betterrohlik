@@ -39,4 +39,4 @@ notes is refused.
 
 ## License
 
-Copyright (C) 2026 Thomas Navara. BetterRohlik is free software under the GNU General Public License, version 3 or later; see [LICENSE](LICENSE).
+BetterRohlik is free software under the GNU General Public License, version 3 or later; see [LICENSE](LICENSE).
