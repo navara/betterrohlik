@@ -4,7 +4,8 @@ name: Release
 #   git tag v0.2.0 && git push origin v0.2.0
 # The tag and the version's notes in CHANGELOG.md are checked, the tests run, the zip is built, and only if every step passes is the GitHub release published
 # with those notes, the zip and SHA256SUMS. The tests do not cover the live site; check that by hand before tagging.
-# Running it by hand (workflow_dispatch) is a dry run: everything but the release itself, with the zip kept as a workflow artifact. It needs the notes too.
+# Running it by hand (workflow_dispatch) is a dry run, also when a tag is chosen: everything but the release itself, with the zip kept as a workflow artifact.
+# Only the publish job can write to the repository, and it runs none of the repository's code. The actions are pinned to the commit of the named version.
 on:
   push:
     tags: ["v*"]
@@ -18,14 +19,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -45,7 +48,7 @@ jobs:
       - name: CHANGELOG.md has notes for this version
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: node tools/release-notes.cjs "$VERSION"
+        run: node tools/release-notes.cjs "$VERSION" > notes.md && cat notes.md
 
       - name: Tests
         run: node --test
@@ -57,18 +60,29 @@ jobs:
         working-directory: dist
         run: sha256sum * > SHA256SUMS && cat SHA256SUMS
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: betterrohlik-${{ steps.version.outputs.version }}
-          path: dist/*
+          path: |
+            dist/*
+            notes.md
           if-no-files-found: error
 
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: betterrohlik-${{ needs.build.outputs.version }}
+
       - name: Publish the release
-        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          node tools/release-notes.cjs "$VERSION" > notes.md
-          gh release create "$TAG" dist/* --verify-tag --title "BetterRohlik $VERSION" --notes-file notes.md --generate-notes
+          VERSION: ${{ needs.build.outputs.version }}
+        run: gh release create "$TAG" dist/* --verify-tag --title "BetterRohlik $VERSION" --notes-file notes.md --generate-notes

@@ -1,4 +1,4 @@
-// Builds dist/betterrohlik-<version>.zip: a folder betterrohlik-<version>/ to unzip and load with "Load unpacked", with INSTALL.txt and the license.
+// Builds dist/betterrohlik-<version>.zip: a folder betterrohlik/ to unzip and load with "Load unpacked", with INSTALL.txt and the license.
 // The version is the manifest's. Usage: node tools/pack.cjs  (prints the path of the zip)
 // The zip is written here, without a dependency: stored file names are UTF-8, entries are deflated, and times are fixed, so the same tree always
 // gives the same bytes.
@@ -10,7 +10,8 @@ const root = path.join(__dirname, '..');
 const FOLDERS = ['config', 'icons', 'popup', 'src'];
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 const { version } = manifest;
-const folder = `betterrohlik-${version}`;
+// Without the version, because an update goes into the same folder.
+const folder = 'betterrohlik';
 
 const INSTALL = [
   `BetterRohlik ${version}`,
@@ -18,9 +19,9 @@ const INSTALL = [
   'Install (Chrome, Brave, Edge and other Chromium browsers):',
   '1. Unzip this archive and keep the folder somewhere permanent; the browser loads the extension from it every time it starts.',
   '2. Open chrome://extensions and switch on "Developer mode".',
-  `3. Press "Load unpacked" and pick the folder ${folder}.`,
+  `3. Press "Load unpacked" and pick the folder ${folder}, the one with manifest.json in it.`,
   '',
-  'Update: replace the contents of the folder with the new version, press the reload arrow on the extension\'s card and refresh the open rohlik.cz tabs.',
+  'Update: delete the contents of the folder, put the new version there, press the reload arrow on the extension\'s card and refresh the open rohlik.cz tabs.',
   'Keep the folder itself: loaded from another one, the extension starts with the default settings.',
   '',
 ].join('\r\n');
@@ -100,7 +101,7 @@ const needed = [...Object.values(manifest.icons), manifest.action.default_popup,
 const missing = needed.filter(name => !files.some(file => file.name === name));
 if (missing.length) throw new Error(`the manifest uses files that are not packed: ${missing.join(', ')}`);
 
-const out = path.join(root, 'dist', `${folder}.zip`);
+const out = path.join(root, 'dist', `${folder}-${version}.zip`);
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, zip(files.map(file => ({ ...file, name: `${folder}/${file.name}` }))));
 console.log(out);

@@ -12,7 +12,7 @@ First public release, for Chrome 111 or newer and the Czech site rohlik.cz. The 
 - A default sort, alphabetical or one of the site's own, kept across categories and searches.
 - Loads several pages of a list at once, 4 unless you choose another number or all. A bar at the top shows the progress.
 - Sponsored and sold-out items can each be shown, moved to the end or hidden.
-- The settings are behind the toolbar icon, apply immediately and sync with your Chrome profile.
+- The settings are behind the toolbar icon, apply immediately and are kept in Chrome's synced storage.
 
 ### Might surprise you
 
