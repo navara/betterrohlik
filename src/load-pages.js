@@ -19,11 +19,12 @@ globalThis.BR ??= {};
 
   // Pins the sentinel into the viewport and hides it again, which fires the site's own lazy loading without scrolling the page.
   async function load(schedule) {
-    let count = countProducts();
     running = true;
+    let count = 0;
     deadline = Date.now() + STALL_MS;
     let sentinel;
     try {
+      count = countProducts();
       while (wanted(count) && (sentinel = BR.page.sentinel())) {
         BR.status('load', BR.config.text.loading(count));
         BR.progress(limit === Infinity || Math.min(1, count / (limit * BR.pageSize(key))));

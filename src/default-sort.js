@@ -6,6 +6,8 @@ globalThis.BR ??= {};
   const MAX_TRIES = 3;
   const FIRST_RETRY_MS = 2000;
   const NO_CONTROL_MS = 6000;
+  // A timer can come a little early by the clock that the limits are checked with.
+  const LATE_MS = 50;
   let attempt = null;
   let clicking = false;
   let clickedFrom = null;
@@ -20,6 +22,11 @@ globalThis.BR ??= {};
     } finally {
       clicking = false;
     }
+  }
+
+  // Some lists are not offered every sort, for example the favourites the most expensive first. They stay as the site sorts them, without a message.
+  function reportFailure(page) {
+    if (!/^(favorites|page:)/.test(page.key)) BR.status('sort', BR.config.text.sortFailed);
   }
 
   function choose(el) {
@@ -65,11 +72,10 @@ globalThis.BR ??= {};
         choose(option);
         return false;
       }
-      // Some lists are not offered every sort, for example the favourites the most expensive first. They stay as the site sorts them.
       if (!option && BR.page.option()) {
         const button = BR.page.menuButton();
         if (button) click(button);
-        if (!/^(favorites|page:)/.test(page.key)) BR.status('sort', BR.config.text.sortFailed);
+        reportFailure(page);
         return true;
       }
       if (Date.now() < attempt.next) return false;
@@ -80,9 +86,11 @@ globalThis.BR ??= {};
         if (!hasList) return false;
         if (!attempt.missingSince) {
           attempt.missingSince = Date.now();
-          setTimeout(schedule, NO_CONTROL_MS);
+          setTimeout(schedule, NO_CONTROL_MS + LATE_MS);
         }
-        return Date.now() - attempt.missingSince >= NO_CONTROL_MS;
+        if (Date.now() - attempt.missingSince < NO_CONTROL_MS) return false;
+        if (BR.page.tabs()) reportFailure(page);
+        return true;
       }
       attempt.missingSince = null;
       if (attempt.tries === MAX_TRIES) {
@@ -94,7 +102,7 @@ globalThis.BR ??= {};
       attempt.tries += 1;
       attempt.next = Date.now() + wait;
       attempt.optionClicked = false;
-      setTimeout(schedule, wait);
+      setTimeout(schedule, wait + LATE_MS);
       if (tab) choose(tab);
       else click(control);
       return false;

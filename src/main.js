@@ -5,6 +5,7 @@ globalThis.BR ??= {};
   const USERSCRIPT_BUTTON = 'abc-sort';
   const CHECK_AFTER_MS = 5000;
   const READY_TIMEOUT_MS = 12000;
+  const CLICK_VALID_MS = 10000;
   const OFF = { alpha: false, sponsored: 'show', soldOut: 'show' };
   const { config } = BR;
 
@@ -14,9 +15,8 @@ globalThis.BR ??= {};
   const remembered = new Map();
   let list = null;
   let away = false;
-  let sortClicked = false;
-  // The step in the history and its sort at the last click on one of the site's sorts.
-  let clickedAt = null;
+  // The last click on one of the site's sorts that should change the address: when, in which step of the history, and whether alphabetical order was on.
+  let click = null;
   let active = false;
   let queued = false;
   let checkFrom = 0;
@@ -27,7 +27,7 @@ globalThis.BR ??= {};
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      update();
+      run([update]);
     });
   }
 
@@ -54,7 +54,8 @@ globalThis.BR ??= {};
   // Applies a sort decided by BR.arrive or BR.changeDefault.
   function setSort(page, { alpha, pending }) {
     Object.assign(state, { key: page.key, sort: page.sort, alpha, pending });
-    sortClicked = false;
+    click = null;
+    BR.status('failed', null);
     BR.defaultSort.begin(pending);
   }
 
@@ -71,18 +72,16 @@ globalThis.BR ??= {};
     for (const topic of ['missing', 'sort', 'failed']) BR.status(topic, null);
   }
 
-  // One broken feature must not take the others down with it, and must not fail silently.
-  function runFeatures(features) {
-    let failed = false;
-    for (const feature of features) {
+  // One broken step must not take the others down with it, and must not fail silently. The message stays until the page or its default sort changes.
+  function run(steps) {
+    for (const step of steps) {
       try {
-        feature();
+        step();
       } catch (error) {
         console.error(error);
-        failed = true;
+        BR.status('failed', config.text.failed);
       }
     }
-    BR.status('failed', failed ? config.text.failed : null);
   }
 
   function update() {
@@ -104,7 +103,7 @@ globalThis.BR ??= {};
     if (page.key) {
       // Coming back to the same category with the Back button keeps its sort, opening it again from a link does not. A sort that changed in the
       // address without a click on a sort control means a link or a step in the history.
-      const sortMoved = page.sort !== state.sort && !sortClicked;
+      const sortMoved = page.sort !== state.sort && !(click && Date.now() - click.at < CLICK_VALID_MS);
       if (page.key !== state.key || (away && !viaHistory) || sortMoved) {
         const before = viaHistory ? remembered.get(navigation.currentEntry.key) : null;
         setSort(page, before ? { alpha: before.alpha, pending: null } : BR.arrive(settings.defaultSort, page, viaHistory));
@@ -112,7 +111,7 @@ globalThis.BR ??= {};
         setTimeout(schedule, CHECK_AFTER_MS + 100);
       } else if (page.sort !== state.sort) {
         state.sort = page.sort;
-        sortClicked = false;
+        click = null;
       }
       away = false;
       list = location.pathname + location.search;
@@ -127,7 +126,7 @@ globalThis.BR ??= {};
     viaHistory = false;
 
     const { sponsored, soldOut } = settings;
-    runFeatures([
+    run([
       () => BR.sort.sync({ lists, alpha: state.alpha, sponsoredLast: sponsored === 'last', soldOutLast: soldOut === 'last' }),
       () => BR.carousels.sync({ alpha: state.alpha, sponsored, soldOut }),
       () => {
@@ -182,10 +181,11 @@ globalThis.BR ??= {};
     if (!active || !(target instanceof Element)) return;
     const alpha = BR.sort.choice(target);
     if (alpha === null) return;
-    if (!alpha) sortClicked = true;
+    // Clicking the sort that the address already has changes nothing there.
+    const moves = !alpha && BR.page.sortValue(target) !== (BR.parsePage(location.href, config).sort ?? 'recommended');
+    click = moves ? { at: Date.now(), key: navigation.currentEntry.key, alpha: state.alpha } : null;
     if (BR.defaultSort.isClicking()) return;
     BR.defaultSort.begin(null);
-    if (!alpha) clickedAt = { key: navigation.currentEntry.key, alpha: state.alpha };
     Object.assign(state, { alpha, pending: null });
     if (alpha) BR.sort.closeMenu();
     schedule();
@@ -193,21 +193,20 @@ globalThis.BR ??= {};
 
   // The click has already switched alphabetical order off when the address changes, but the step left behind had it on.
   navigation.addEventListener('currententrychange', ({ navigationType, from }) => {
-    if (navigationType !== 'push') return;
+    if (navigationType !== 'push' || click?.key !== from.key) return;
     const before = BR.parsePage(from.url, config);
     const after = BR.parsePage(navigation.currentEntry.url, config);
-    if (clickedAt?.key === from.key && before.key === after.key && before.sort !== after.sort) remembered.set(from.key, { alpha: clickedAt.alpha });
-    clickedAt = null;
+    if (before.key === after.key && before.sort !== after.sort) remembered.set(from.key, { alpha: click.alpha });
   });
 
   addEventListener('popstate', () => {
     viaHistory = true;
     // A step in the history is never the answer to a click on a sort.
-    sortClicked = false;
+    click = null;
     schedule();
   });
 
   active = true;
   observer.observe(document.body, { childList: true, subtree: true });
-  update();
+  run([update]);
 })();

@@ -1,0 +1,222 @@
+// Runs the update cycle with stand-ins for the page and the features. Every step of the history is a category with or without a sort.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+const LIST = '/c1-x';
+const PRICE = '/c1-x/sort/price-asc';
+
+async function open(defaultSort, { pending = false } = {}) {
+  const world = { now: 100000, statuses: new Map(), alpha: null, calls: [], errors: [], breaks: {} };
+  const settings = { defaultSort, loadPages: 4, sponsored: 'show', soldOut: 'show' };
+  const listeners = {};
+  const listen = (type, listener) => { (listeners[type] ??= []).push(listener); };
+  const emit = (type, event) => (listeners[type] ?? []).forEach(listener => listener(event));
+  const entries = [{ key: 'step0', url: `https://www.rohlik.cz${LIST}` }];
+  const frames = [];
+  class Element {}
+  const location = new URL(entries[0].url);
+  const navigation = { currentEntry: entries[0], addEventListener: listen };
+  const context = vm.createContext({
+    URL,
+    Element,
+    navigation,
+    location,
+    Date: { now: () => world.now },
+    console: { error: error => world.errors.push(error.message) },
+    setTimeout: () => {},
+    requestAnimationFrame: callback => frames.push(callback),
+    performance: { getEntriesByType: () => [] },
+    addEventListener: listen,
+    document: { documentElement: { dataset: { brReady: '' } }, body: {}, getElementById: () => null, addEventListener: listen },
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    chrome: { runtime: { id: 'x' }, storage: { onChanged: { addListener: listener => listen('settings', listener) } } },
+  });
+  for (const file of ['config/cz.js', 'src/core.js']) vm.runInContext(read(file), context);
+  const { BR } = context;
+  const feature = (name, result) => args => {
+    world.calls.push(name);
+    if (world.breaks[name]) throw new Error(name);
+    if (name === 'sort') world.alpha = args.alpha;
+    if (name === 'loadPages') world.pages = args.pages;
+    return result;
+  };
+  Object.assign(BR, {
+    readSettings: async () => ({ ...settings }),
+    status: (topic, text) => world.statuses.set(topic, text),
+    page: {
+      lists: () => {
+        if (world.breaks.lists) throw new Error('lists');
+        return [{ grid: true, items: [{ id: 1, name: 'a' }] }];
+      },
+      tabs: () => ({}),
+      sortValue: target => target.value,
+    },
+    sort: { sync: feature('sort'), choice: target => target.value === 'alpha', closeMenu: () => {}, remove: () => {} },
+    carousels: { sync: feature('carousels') },
+    defaultSort: { sync: feature('defaultSort', !pending), begin: () => {}, isClicking: () => Boolean(world.clicking) },
+    sponsored: { sync: feature('sponsored') },
+    soldOut: { sync: feature('soldOut') },
+    loadPages: { sync: feature('loadPages'), stop: () => {} },
+  });
+  vm.runInContext(read('src/main.js'), context);
+
+  const frame = () => frames.splice(0).forEach(callback => callback());
+  const settle = async () => {
+    await new Promise(resolve => setImmediate(resolve));
+    frame();
+  };
+  const show = (navigationType, entry) => {
+    const from = navigation.currentEntry;
+    navigation.currentEntry = entry;
+    location.href = entry.url;
+    emit('currententrychange', { navigationType, from });
+    if (navigationType === 'traverse') emit('popstate', {});
+  };
+  await settle();
+  return Object.assign(world, {
+    BR,
+    frame,
+    click: value => {
+      emit('click', { target: Object.assign(new Element(), { value }) });
+      frame();
+    },
+    // The site has answered a click or a link. The caller starts the update with redraw, as the observer does on the site.
+    push: url => {
+      const entry = { key: `step${entries.length}`, url: `https://www.rohlik.cz${url}` };
+      entries.push(entry);
+      show('push', entry);
+    },
+    back: index => {
+      show('traverse', entries[index]);
+      frame();
+    },
+    // A change of the settings that changes nothing, which runs one update.
+    redraw: () => settingsChanged({}),
+    changeDefault: value => {
+      settings.defaultSort = value;
+      return settingsChanged({ defaultSort: {} });
+    },
+  });
+  async function settingsChanged(changes) {
+    listeners.settings.forEach(listener => listener(changes, 'sync'));
+    await settle();
+  }
+}
+
+test('a feature that throws does not stop the others, and the message stays until the page changes', async () => {
+  const world = await open('recommended');
+  world.calls.length = 0;
+  world.breaks.sort = true;
+  await world.redraw();
+  assert.deepEqual(world.calls, ['sort', 'carousels', 'defaultSort', 'sponsored', 'soldOut', 'loadPages']);
+  world.breaks.sort = false;
+  await world.redraw();
+  await world.redraw();
+  assert.equal(world.statuses.get('failed'), world.BR.config.text.failed);
+  world.push('/c2-y');
+  await world.redraw();
+  assert.equal(world.statuses.get('failed'), null);
+});
+
+test('an error while reading the lists is reported', async () => {
+  const world = await open('recommended');
+  world.breaks.lists = true;
+  await world.redraw();
+  assert.equal(world.statuses.get('failed'), world.BR.config.text.failed);
+});
+
+test('pages are loaded only when the default sort is done, also when it broke', async () => {
+  assert.equal((await open('recommended')).pages, 4);
+  const world = await open('price-asc', { pending: true });
+  assert.equal(world.pages, 0);
+  world.breaks.defaultSort = true;
+  await world.redraw();
+  assert.equal(world.pages, 4);
+});
+
+test('Back returns to alphabetical order chosen by hand', async () => {
+  const world = await open('recommended');
+  world.click('alpha');
+  assert.equal(world.alpha, true);
+  world.click('price-asc');
+  world.push(PRICE);
+  await world.redraw();
+  assert.equal(world.alpha, false);
+  world.back(0);
+  assert.equal(world.alpha, true);
+});
+
+test('Back does not return to alphabetical order that was left through the selected sort', async () => {
+  const world = await open('recommended');
+  world.click('alpha');
+  world.click('recommended');
+  world.push('/c2-y');
+  await world.redraw();
+  world.back(0);
+  assert.equal(world.alpha, false);
+});
+
+test('a click on the selected sort does not hide a later change of the sort', async () => {
+  const world = await open('alpha');
+  world.click('price-asc');
+  world.push(PRICE);
+  await world.redraw();
+  assert.equal(world.alpha, false);
+  world.click('price-asc');
+  // A link to the unsorted category, and a step back to it.
+  world.push(LIST);
+  await world.redraw();
+  assert.equal(world.alpha, true);
+  world.back(1);
+  world.click('price-asc');
+  world.back(0);
+  assert.equal(world.alpha, true);
+});
+
+test('a click that the site never answered is forgotten after a while', async () => {
+  const world = await open('alpha');
+  world.click('price-asc');
+  world.push(PRICE);
+  await world.redraw();
+  world.click('recommended');
+  world.now += 10000;
+  world.push(LIST);
+  await world.redraw();
+  assert.equal(world.alpha, true);
+});
+
+test('a click is forgotten on another page', async () => {
+  const world = await open('alpha');
+  world.click('price-asc');
+  world.push('/c2-y');
+  await world.redraw();
+  assert.equal(world.alpha, true);
+  // A link to the sorted category.
+  world.push('/c2-y/sort/price-asc');
+  await world.redraw();
+  assert.equal(world.alpha, false);
+});
+
+test('a changed default does not inherit an old click', async () => {
+  const world = await open('recommended');
+  world.click('price-asc');
+  world.push(PRICE);
+  await world.redraw();
+  world.click('alpha');
+  world.click('price-asc');
+  await world.changeDefault('price-desc');
+  world.clicking = true;
+  world.click('price-desc');
+  world.clicking = false;
+  world.push('/c1-x/sort/price-desc');
+  await world.redraw();
+  world.back(1);
+  assert.equal(world.alpha, false);
+});

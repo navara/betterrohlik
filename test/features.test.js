@@ -40,7 +40,7 @@ function load(feature, page) {
 }
 
 const idle = () => {};
-const sortPage = { option: () => null, tab: () => null, menuButton: () => null };
+const sortPage = { tabs: () => null, option: () => null, tab: () => null, menuButton: () => null };
 const unsorted = { key: 'c1', sort: null };
 
 test('a default sort without a control is given up, but only where there is a list', () => {
@@ -55,6 +55,19 @@ test('a default sort without a control is given up, but only where there is a li
   assert.equal(sync(true), false);
   world.now += 1;
   assert.equal(sync(true), true);
+});
+
+test('giving up a default sort is reported where the other sorts are offered', () => {
+  for (const [tabs, key, text] of [[{}, 'c1', 'sortFailed'], [{}, 'favorites', null], [null, 'c1', null]]) {
+    const { BR, world } = load('src/default-sort.js', { ...sortPage, tabs: () => tabs });
+    BR.defaultSort.begin('price-desc');
+    const sync = () => BR.defaultSort.sync({ page: { key, sort: null }, pending: 'price-desc', hasList: true, schedule: idle });
+    assert.equal(sync(), false);
+    // One millisecond early is still late enough.
+    world.now += world.timers[0] - 1;
+    assert.equal(sync(), true);
+    assert.equal(world.statuses.get('sort'), text && BR.config.text[text]);
+  }
 });
 
 test('an open menu without the wanted sort is closed, and a category says so', () => {

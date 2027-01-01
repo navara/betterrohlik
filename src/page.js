@@ -3,7 +3,7 @@ globalThis.BR ??= {};
 
 (() => {
   const TABS = '[data-test="sorting-tabs"]';
-  const OPTION = '[data-test^="sortingDropdown-item-"]';
+  const OPTION = '[data-test="dropdown-options"] [data-test^="sortingDropdown-item-"]';
   // Two-column cards with a picture beside one product or several products of one brand. They are never a product's normal place.
   const WIDE_AD = '[data-test="interactive-product-card"], [data-test="single-product-card"]';
   const CARD = ['AVAILABLE', 'UNAVAILABLE', 'PREORDER'].map(state => `[data-test^="productCard-${state}-"]`).join(', ');
@@ -67,6 +67,11 @@ globalThis.BR ??= {};
     tabs: () => document.querySelector(TABS),
     tab: value => document.querySelector(`${TABS} [data-test="sorting-tab-${value}"]`),
     menuButton: () => document.querySelector('[data-test="sortingButton"] [data-test="IconSort"]')?.closest('button'),
+    // The sort that a clicked tab or option stands for.
+    sortValue: target => {
+      const { testValue, test = '' } = target.closest(`${TABS} button, ${OPTION}`)?.dataset ?? {};
+      return testValue ?? test.match(/^sorting-tab-(.+)$/)?.[1];
+    },
     option: value => document.querySelector(value ? `${OPTION}[data-test-value="${value}"]` : OPTION),
   };
 })();
